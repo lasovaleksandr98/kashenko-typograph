@@ -37,21 +37,9 @@ if ( is_admin() ) {
 }
 
 /**
- * Загружает переводы плагина.
- *
- * Строки интерфейса написаны по-русски, поэтому русский перевод не
- * нужен: файлы .mo подхватятся из languages/ для других языков.
+ * Переводы: WordPress сам подгружает файлы .mo из languages/ по заголовку
+ * Domain Path, поэтому load_plugin_textdomain() не вызываем.
  */
-add_action(
-	'init',
-	static function () {
-		load_plugin_textdomain(
-			'kashenko-typograph',
-			false,
-			dirname( plugin_basename( KASHENKO_TYPOGRAPH_FILE ) ) . '/languages'
-		);
-	}
-);
 
 /**
  * При активации сохраняем настройки по умолчанию и сбрасываем кэш страниц.

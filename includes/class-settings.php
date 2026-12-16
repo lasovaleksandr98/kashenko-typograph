@@ -497,7 +497,7 @@ final class Settings {
 
 			<form method="post" action="<?php echo esc_url( $url ); ?>">
 				<?php wp_nonce_field( self::PREVIEW_NONCE ); ?>
-				<textarea name="kt_preview_text" rows="4" class="large-text" placeholder="<?php esc_attr_e( 'Пройдите высокоточную диагностику и узнайте подходит ли вам коррекция с Wavelight Плюс', 'kashenko-typograph' ); ?>"><?php echo isset( $_POST['kt_preview_text'] ) ? esc_textarea( wp_unslash( $_POST['kt_preview_text'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing ?></textarea>
+				<textarea name="kt_preview_text" rows="4" class="large-text" placeholder="<?php esc_attr_e( 'Пройдите высокоточную диагностику и узнайте подходит ли вам коррекция с Wavelight Плюс', 'kashenko-typograph' ); ?>"><?php echo isset( $_POST['kt_preview_text'] ) ? esc_textarea( sanitize_textarea_field( wp_unslash( $_POST['kt_preview_text'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing ?></textarea>
 				<p>
 					<button type="submit" name="kt_preview" value="1" class="button button-secondary">
 						<?php esc_html_e( 'Проверить', 'kashenko-typograph' ); ?>
@@ -534,7 +534,9 @@ final class Settings {
 
 		check_admin_referer( self::PREVIEW_NONCE );
 
-		$text = isset( $_POST['kt_preview_text'] ) ? (string) wp_unslash( $_POST['kt_preview_text'] ) : '';
+		$text = isset( $_POST['kt_preview_text'] )
+			? sanitize_textarea_field( wp_unslash( $_POST['kt_preview_text'] ) )
+			: '';
 
 		if ( '' === trim( $text ) ) {
 			return null;

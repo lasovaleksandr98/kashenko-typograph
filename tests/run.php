@@ -28,6 +28,34 @@ function update_option( $name, $value ) {
 	return true;
 }
 
+function delete_option( $name ) {
+	global $kt_test_options;
+
+	unset( $kt_test_options[ $name ] );
+
+	return true;
+}
+
+function delete_site_option( $name ) {
+	return delete_option( $name );
+}
+
+function delete_transient( $name ) {
+	global $kt_test_options;
+
+	unset( $kt_test_options[ '_transient_' . $name ] );
+
+	return true;
+}
+
+function sanitize_text_field( $text ) {
+	return trim( strip_tags( (string) $text ) );
+}
+
+function wp_unslash( $value ) {
+	return $value;
+}
+
 function get_post_types( $args = array(), $output = 'names' ) {
 	$types = array(
 		'post'       => (object) array( 'name' => 'post', 'labels' => (object) array( 'name' => 'Записи' ) ),

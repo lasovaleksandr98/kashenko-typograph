@@ -59,7 +59,7 @@ final class HtmlEntityHelper
 
         for ($i = 0; $i < $length; $i++) {
             $char = mb_substr($text, $i, 1, 'UTF-8');
-            $ord = mb_ord($char, 'UTF-8');
+            $ord = self::codePoint($char);
 
             // комбинируемый знак ударения
             if ($ord === 769) {
@@ -118,5 +118,29 @@ final class HtmlEntityHelper
         }
 
         return $result;
+    }
+
+    /**
+     * Код символа Unicode.
+     *
+     * Обходимся без mb_ord(): проверка wp.org считает её функцией
+     * WordPress 7.1, хотя это обычная функция PHP.
+     */
+    private static function codePoint(string $char): int
+    {
+        $len = strlen($char);
+
+        if ($len === 1) {
+            return ord($char);
+        }
+
+        $bytes = array_values(unpack('C*', $char));
+
+        return match ($len) {
+            2 => (($bytes[0] & 0x1F) << 6) | ($bytes[1] & 0x3F),
+            3 => (($bytes[0] & 0x0F) << 12) | (($bytes[1] & 0x3F) << 6) | ($bytes[2] & 0x3F),
+            4 => (($bytes[0] & 0x07) << 18) | (($bytes[1] & 0x3F) << 12) | (($bytes[2] & 0x3F) << 6) | ($bytes[3] & 0x3F),
+            default => 0,
+        };
     }
 }

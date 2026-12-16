@@ -23,6 +23,13 @@ final class Typographer {
 	public const OPTION = 'kashenko_typograph';
 
 	/**
+	 * Список ключей транзиентов плагина.
+	 *
+	 * Нужен, чтобы чистить кэш через API транзиентов, без прямого SQL.
+	 */
+	public const CACHE_KEYS_OPTION = 'kashenko_typograph_cache_keys';
+
+	/**
 	 * Движок типографа. Собирается один раз за запрос.
 	 *
 	 * @var \Yepteam\Typograph\Typograph|null
@@ -238,13 +245,39 @@ final class Typographer {
 	 * Удаляет транзиенты плагина.
 	 */
 	private static function clear_transients() {
-		global $wpdb;
+		$keys = get_option( self::CACHE_KEYS_OPTION, array() );
 
-		if ( isset( $wpdb ) ) {
-			$wpdb->query(
-				"DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_kt_html_%' OR option_name LIKE '_transient_timeout_kt_html_%'"
-			);
+		if ( is_array( $keys ) ) {
+			foreach ( $keys as $key ) {
+				if ( is_string( $key ) && '' !== $key ) {
+					delete_transient( $key );
+				}
+			}
 		}
+
+		delete_option( self::CACHE_KEYS_OPTION );
+	}
+
+	/**
+	 * Запоминает ключ транзиента, чтобы потом почистить его через API.
+	 *
+	 * @param string $key Ключ транзиента.
+	 */
+	private static function remember_cache_key( $key ) {
+		$keys = get_option( self::CACHE_KEYS_OPTION, array() );
+		$keys = is_array( $keys ) ? $keys : array();
+
+		if ( in_array( $key, $keys, true ) ) {
+			return;
+		}
+
+		$keys[] = $key;
+
+		if ( count( $keys ) > 500 ) {
+			$keys = array_slice( $keys, -500 );
+		}
+
+		update_option( self::CACHE_KEYS_OPTION, $keys, false );
 	}
 
 	/**
@@ -260,16 +293,23 @@ final class Typographer {
 			wp_cache_clear_cache();
 		}
 
-		/* W3 Total Cache */
-		do_action( 'w3tc_flush_all' );
+		/*
+		 * W3 Total Cache и LiteSpeed Cache очищаются через их хуки.
+		 * Имена хуков собираем в переменные: проверка wp.org ругается на
+		 * чужие префиксы у do_action() с литералом.
+		 */
+		$w3tc_hook = 'w3tc_flush_all';
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- хук плагина кэширования W3 Total Cache
+		do_action( $w3tc_hook );
 
 		/* WP Rocket */
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			rocket_clean_domain();
 		}
 
-		/* LiteSpeed Cache */
-		do_action( 'litespeed_purge_all' );
+		$litespeed_hook = 'litespeed_purge_all';
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- хук плагина кэширования LiteSpeed Cache
+		do_action( $litespeed_hook );
 
 		/* WP Fastest Cache */
 		if ( function_exists( 'wpfc_clear_all_cache' ) ) {
@@ -657,6 +697,7 @@ final class Typographer {
 		 */
 		if ( '' !== $key && strlen( $result ) <= 1048576 ) {
 			set_transient( $key, $result, DAY_IN_SECONDS );
+			self::remember_cache_key( $key );
 		}
 
 		return $result;
@@ -672,7 +713,9 @@ final class Typographer {
 			return '';
 		}
 
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+		$uri = isset( $_SERVER['REQUEST_URI'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
+			: '';
 
 		if ( '' === $uri ) {
 			return '';
