@@ -266,7 +266,12 @@ final class Filters {
 		}
 
 		/* Одиночный токен без пробелов с признаками URL, CSS или JSON. */
-		if ( ! preg_match( '/\s/u', $value ) && preg_match( '#[/\\\\:={};<>#]#', $value ) ) {
+		if ( ! preg_match( '/\s/u', $value ) && preg_match( '~[/\\\\:={};<>#]~', $value ) ) {
+			return true;
+		}
+
+		/* CSS-функции вроде linear-gradient(...) или rgba(...). */
+		if ( preg_match( '~^[a-z-]+\s*\(~i', $value ) && ! preg_match( '/[А-Яа-яЁё]/u', $value ) ) {
 			return true;
 		}
 
