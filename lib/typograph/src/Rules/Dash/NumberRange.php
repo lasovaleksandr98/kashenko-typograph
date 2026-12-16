@@ -44,8 +44,21 @@ final class NumberRange extends BaseRule
 
         $type = $tokens[$index]['type'] ?? '';
 
-        /* Минус не трогаем: «−5» — это знак числа, а не диапазон. */
-        if (!in_array($type, array('hyphen', 'nbhy', 'ndash', 'mdash'), true)) {
+        /*
+         * Минус не трогаем: «−5» — это знак числа, а не диапазон.
+         *
+         * Учитываем и сущности: на обычном WordPress до нашего фильтра
+         * отрабатывает wptexturize и превращает « - » в &#8211;. Такой
+         * тире приходит уже не токеном ndash, а токеном entity — без
+         * этой ветки диапазоны с пробелами на чистом WP не работали бы.
+         */
+        if ('entity' === $type) {
+            $entity = strtolower(trim((string) ($tokens[$index]['value'] ?? '')));
+
+            if (!in_array($entity, array('&#8211;', '&#8212;', '&#x2013;', '&#x2014;', '&ndash;', '&mdash;'), true)) {
+                return;
+            }
+        } elseif (!in_array($type, array('hyphen', 'nbhy', 'ndash', 'mdash'), true)) {
             return;
         }
 
@@ -154,8 +167,16 @@ final class NumberRange extends BaseRule
             return false;
         }
 
-        if (!in_array($tokens[$i]['type'] ?? '', array('hyphen', 'nbhy', 'ndash', 'mdash'), true)) {
+        if (!in_array($tokens[$i]['type'] ?? '', array('hyphen', 'nbhy', 'ndash', 'mdash', 'entity'), true)) {
             return false;
+        }
+
+        if ('entity' === ($tokens[$i]['type'] ?? '')) {
+            $entity = strtolower(trim((string) ($tokens[$i]['value'] ?? '')));
+
+            if (!in_array($entity, array('&#8211;', '&#8212;', '&#x2013;', '&#x2014;', '&ndash;', '&mdash;'), true)) {
+                return false;
+            }
         }
 
         $j = $i + $dir;

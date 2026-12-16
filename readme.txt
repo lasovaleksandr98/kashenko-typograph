@@ -22,7 +22,8 @@ What it does:
 
 * Non-breaking spaces after prepositions, conjunctions and particles from a dictionary, regardless of word length: «для вас», «или он», «через день», «между нами», «согласно приказу», «подходит ли», «в течение месяца», «в соответствии с приказом», «в том числе», «за счёт». You can add your own words.
 * Non-breaking spaces in numbers and units, initials, and around dashes.
-* A hyphen between words becomes an em dash; number ranges are normalised.
+* Non-breaking spaces after abbreviations from a dictionary: «т.е.», «т.д.», «и др.», «г.», «ул.», «см.», «им.», «рис.» and others.
+* A hyphen between words becomes an em dash; number ranges are normalised («10-15» → «10–15»).
 * Russian quotation marks and ellipses.
 * Special characters: ©, ®, ™, ±, ×.
 
@@ -66,7 +67,7 @@ Yes. Shortcodes are left untouched: the plugin processes the text around them, a
 Yes, two ways:
 
 * enable «Typograph the whole page» — the finished HTML is processed, including text from theme templates;
-* wrap a specific string in `kt_typograph( 'text' )` or `kashenko_typograph( 'text' )`.
+* wrap a specific string in `kashenko_typograph( 'text' )`.
 
 = How is the dictionary different from the «short words» rule? =
 
@@ -78,7 +79,7 @@ No, and that is intentional. The dictionary and the rules describe Russian gramm
 
 == Screenshots ==
 
-1. Settings screen: post types, areas, rules and the test box.
+1. Settings screen: post type matrix, exclusions, typography rules and the test box.
 
 == Changelog ==
 
