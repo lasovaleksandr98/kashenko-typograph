@@ -3,7 +3,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: KashenkoTypograph 1.4.0\n"
-"Report-Msgid-Bugs-To: https://github.com/AlexDev1337/kashenko-typograph/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/lasovaleksandr98/kashenko-typograph/issues\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
