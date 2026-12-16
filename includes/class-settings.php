@@ -297,8 +297,11 @@ final class Settings {
 							<textarea name="<?php echo esc_attr( Typographer::OPTION ); ?>[exclude_fields]" rows="4" class="large-text code"><?php echo esc_textarea( (string) $options['exclude_fields'] ); ?></textarea>
 							<p class="description">
 								Имена полей ACF через запятую. Нужны для служебных полей, которые выводятся
-								внутрь <code>class</code>, <code>id</code> или <code>href</code>: неразрывный
-								пробел там ломает вёрстку и ссылки.
+								внутрь <code>class</code>, <code>id</code>, <code>href</code> или CSS:
+								неразрывный пробел там ломает вёрстку и ссылки.
+								Поддерживаются шаблоны со звёздочкой: <code>*_link</code> — любое поле,
+								оканчивающееся на <code>_link</code>.
+								Значения, похожие на URL, CSS или JSON, пропускаются автоматически.
 							</p>
 						</td>
 					</tr>

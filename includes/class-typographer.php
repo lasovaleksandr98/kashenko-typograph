@@ -73,11 +73,14 @@ final class Typographer {
 
 			/*
 			 * Поля ACF типа text/textarea, которые выводятся внутрь
-			 * HTML-атрибутов (class, id, href) или служебных мест.
+			 * HTML-атрибутов (class, id, href, style) или служебных мест.
 			 * Их типографировать нельзя: неразрывный пробел внутри
-			 * class или id ломает вёрстку.
+			 * class, id или CSS-значения ломает вёрстку.
+			 *
+			 * Поддерживаются шаблоны со звёздочкой: *_link — любое поле,
+			 * оканчивающееся на _link.
 			 */
-			'exclude_fields' => 'link, dop_class, dop-class, class, id, email, phone, rec, techn_link, form, shortcode, tel, href, url, anchor, slug, code, style, target, rel',
+			'exclude_fields' => 'link, *_link, link_step, url, href, src, soc_link, bg, background, color, class, dop_class, dop-class, id, icon, flag, anchor, slug, code, style, target, rel, tel, phone, email, mail, rec, form, popup_form, promotion_form, shortcode, map, video, css, js',
 		);
 	}
 

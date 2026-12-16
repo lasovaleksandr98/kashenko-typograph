@@ -177,6 +177,10 @@ final class Filters {
 			return $value;
 		}
 
+		if ( self::looks_service_value( $value ) ) {
+			return $value;
+		}
+
 		$field_post_type = self::resolve_post_type( $post_id );
 
 		if ( ! Typographer::is_enabled_for( $field_post_type ) && ! Typographer::is_enabled_for( self::$queried_post_type ) ) {
@@ -205,6 +209,8 @@ final class Filters {
 	/**
 	 * Поле исключено из обработки.
 	 *
+	 * Поддерживает шаблоны со звёздочкой: `*_link`, `link_*`.
+	 *
 	 * @param string $name Имя поля.
 	 * @return bool
 	 */
@@ -221,8 +227,50 @@ final class Filters {
 		}
 
 		$items = preg_split( '/[\s,]+/', strtolower( $list ), -1, PREG_SPLIT_NO_EMPTY );
+		$name  = strtolower( $name );
 
-		return in_array( strtolower( $name ), $items, true );
+		foreach ( $items as $item ) {
+			if ( $item === $name ) {
+				return true;
+			}
+
+			if ( false !== strpos( $item, '*' ) ) {
+				$pattern = '/^' . str_replace( '\*', '.*', preg_quote( $item, '/' ) ) . '$/';
+
+				if ( preg_match( $pattern, $name ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Значение похоже на служебное: URL, CSS, JSON, id/класс.
+	 *
+	 * Дополнительная страховка, если поле не попало в список исключений.
+	 *
+	 * @param string $value Значение поля.
+	 * @return bool
+	 */
+	private static function looks_service_value( $value ) {
+		$value = trim( (string) $value );
+
+		if ( '' === $value ) {
+			return true;
+		}
+
+		if ( preg_match( '#^(https?:)?//#i', $value ) || preg_match( '#^(mailto|tel):#i', $value ) ) {
+			return true;
+		}
+
+		/* Одиночный токен без пробелов с признаками URL, CSS или JSON. */
+		if ( ! preg_match( '/\s/u', $value ) && preg_match( '#[/\\\\:={};<>#]#', $value ) ) {
+			return true;
+		}
+
+		return false;
 	}
 
 	/**
