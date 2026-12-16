@@ -4,7 +4,7 @@ Tags: typography, typograph, russian, nbsp, non-breaking space
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -81,6 +81,13 @@ No, and that is intentional. The dictionary and the rules describe Russian gramm
 1. Settings screen: post types, areas, rules and the test box.
 
 == Changelog ==
+
+= 1.4.0 =
+* Areas and «typograph the whole page» are now configured per post type: a matrix of post type × area replaces the single global selection. Existing settings keep working: a post type without its own row uses the global areas and full-page flag.
+* New exclusions: by post ID, by slug, by page template, and by CSS selector for the whole-page mode. Supported selectors: .class, #id, tag, [attr], [attr=value], [attr~=value], [attr^=value], [attr$=value], [attr*=value]. Exclusions by ID, slug and template skip the whole request, including ACF fields of other posts shown on that page.
+* New rule: number ranges — «10-15» → «10–15», «от 3 - 5» → «от 3–5». Phone numbers and dates are left untouched.
+* New rule: non-breaking space after abbreviations — «т.е.», «т.д.», «и др.», «г.», «ул.», «см.», «им.», «рис.» and others.
+* Settings: new checkboxes for the two rules, exclusions section, per-type matrix.
 
 = 1.3.0 =
 * Large pages no longer run out of memory: a run of leading tabs is collapsed into a single token. A 1.7 MB price page: 420 MB and 9.6 s before, 70 MB and 1.2 s after.

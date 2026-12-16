@@ -129,22 +129,57 @@ final class Settings {
 
 		$out['enabled'] = empty( $input['enabled'] ) ? 0 : 1;
 
-		$out['post_types'] = array();
+		$valid      = self::post_types();
+		$areas_keys = array_keys( $defaults['areas'] );
+		$type_flags = array_merge( array( 'full_page' ), $areas_keys );
 
-		$valid = self::post_types();
+		if ( isset( $input['per_type'] ) && is_array( $input['per_type'] ) ) {
+			/*
+			 * Новый формат: матрица «тип записи × область».
+			 *
+			 * Строку строим для КАЖДОГО публичного типа: пустая строка
+			 * в POST означает, что у типа сняты все галочки, и тип
+			 * должен стать выключенным, а не унаследовать общие areas.
+			 */
+			$out['per_type']   = array();
+			$out['post_types'] = array();
 
-		if ( ! empty( $input['post_types'] ) && is_array( $input['post_types'] ) ) {
-			foreach ( $input['post_types'] as $post_type ) {
-				$post_type = sanitize_key( $post_type );
+			foreach ( array_keys( $valid ) as $type ) {
+				$row = isset( $input['per_type'][ $type ] ) && is_array( $input['per_type'][ $type ] )
+					? $input['per_type'][ $type ]
+					: array();
 
-				if ( isset( $valid[ $post_type ] ) ) {
-					$out['post_types'][] = $post_type;
+				$clean = array();
+				$any   = false;
+
+				foreach ( $type_flags as $flag ) {
+					$clean[ $flag ] = empty( $row[ $flag ] ) ? 0 : 1;
+					$any            = $any || $clean[ $flag ];
+				}
+
+				$out['per_type'][ $type ] = $clean;
+
+				if ( $any ) {
+					$out['post_types'][] = $type;
 				}
 			}
-		}
+		} else {
+			/* Старый формат: post_types + общие areas. */
+			$out['post_types'] = array();
 
-		foreach ( array_keys( $defaults['areas'] ) as $area ) {
-			$out['areas'][ $area ] = empty( $input['areas'][ $area ] ) ? 0 : 1;
+			if ( ! empty( $input['post_types'] ) && is_array( $input['post_types'] ) ) {
+				foreach ( $input['post_types'] as $post_type ) {
+					$post_type = sanitize_key( $post_type );
+
+					if ( isset( $valid[ $post_type ] ) ) {
+						$out['post_types'][] = $post_type;
+					}
+				}
+			}
+
+			foreach ( $areas_keys as $area ) {
+				$out['areas'][ $area ] = empty( $input['areas'][ $area ] ) ? 0 : 1;
+			}
 		}
 
 		$flags = array(
@@ -156,6 +191,8 @@ final class Settings {
 			'nbsp_mdash',
 			'special',
 			'preposition',
+			'range',
+			'abbreviation',
 			'full_page',
 		);
 
@@ -174,6 +211,22 @@ final class Settings {
 		$out['exclude_fields'] = isset( $input['exclude_fields'] )
 			? sanitize_textarea_field( (string) $input['exclude_fields'] )
 			: $defaults['exclude_fields'];
+
+		$out['exclude_ids'] = isset( $input['exclude_ids'] )
+			? trim( (string) preg_replace( '/[^0-9,\s]+/', '', (string) $input['exclude_ids'] ) )
+			: $defaults['exclude_ids'];
+
+		$out['exclude_slugs'] = isset( $input['exclude_slugs'] )
+			? sanitize_textarea_field( (string) $input['exclude_slugs'] )
+			: $defaults['exclude_slugs'];
+
+		$out['exclude_templates'] = isset( $input['exclude_templates'] )
+			? sanitize_textarea_field( (string) $input['exclude_templates'] )
+			: $defaults['exclude_templates'];
+
+		$out['exclude_selectors'] = isset( $input['exclude_selectors'] )
+			? sanitize_textarea_field( (string) $input['exclude_selectors'] )
+			: $defaults['exclude_selectors'];
 
 		Typographer::flush();
 
@@ -235,74 +288,104 @@ final class Settings {
 
 				<h2><?php esc_html_e( 'Типы записей', 'kashenko-typograph' ); ?></h2>
 				<p class="description">
-					<?php esc_html_e( 'Типограф работает только для отмеченных типов. Пока ничего не отмечено — текст не обрабатывается.', 'kashenko-typograph' ); ?>
+					<?php esc_html_e( 'Типограф работает только по отмеченным типам записей. «Вся страница» обрабатывает готовый HTML целиком — вместе с текстом шаблонов темы; тогда области ниже для этого типа не используются. Если «Вся страница» выключена, работают отмеченные области.', 'kashenko-typograph' ); ?>
 				</p>
-				<table class="form-table" role="presentation">
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Обрабатывать', 'kashenko-typograph' ); ?></th>
-						<td>
-							<fieldset>
-								<?php foreach ( self::post_types() as $post_type ) : ?>
-									<span class="kt-field">
-										<label>
-											<input type="checkbox"
-												name="<?php echo esc_attr( $name ); ?>[post_types][]"
-												value="<?php echo esc_attr( $post_type->name ); ?>"
-												<?php checked( in_array( $post_type->name, (array) $options['post_types'], true ) ); ?>>
-											<?php echo esc_html( $post_type->labels->name ); ?>
-											<code><?php echo esc_html( $post_type->name ); ?></code>
-										</label>
-									</span>
-								<?php endforeach; ?>
-							</fieldset>
-						</td>
-					</tr>
-				</table>
+				<table class="widefat striped kt-matrix" role="presentation">
+					<thead>
+						<tr>
+							<th scope="col"><?php esc_html_e( 'Тип записи', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Вся страница', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Контент', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'ACF wysiwyg', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'ACF text', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Заголовки', 'kashenko-typograph' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Анонсы', 'kashenko-typograph' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( self::post_types() as $post_type ) : ?>
+							<?php
+							$config  = Typographer::type_config( $post_type->name );
+							$enabled = in_array( $post_type->name, (array) $options['post_types'], true );
+							$has_row = isset( $options['per_type'][ $post_type->name ] );
 
-				<h2><?php esc_html_e( 'Что обрабатывать', 'kashenko-typograph' ); ?></h2>
+							/*
+							 * Старые настройки (без per_type): тип, которого нет
+							 * в post_types, показываем снятым — иначе глобальные
+							 * areas/full_page выглядели бы как включённые у всех.
+							 */
+							if ( ! $has_row && ! $enabled ) {
+								$config = array(
+									'full_page' => 0,
+									'areas'     => array_fill_keys( array_keys( $options['areas'] ), 0 ),
+								);
+							}
+							?>
+							<tr>
+								<td>
+									<label>
+										<strong><?php echo esc_html( $post_type->labels->name ); ?></strong>
+										<code><?php echo esc_html( $post_type->name ); ?></code>
+									</label>
+								</td>
+								<td>
+									<input type="checkbox"
+										name="<?php echo esc_attr( $name ); ?>[per_type][<?php echo esc_attr( $post_type->name ); ?>][full_page]"
+										value="1"
+										<?php checked( ! empty( $config['full_page'] ) ); ?>>
+								</td>
+								<?php foreach ( array( 'content', 'acf_wysiwyg', 'acf_text', 'title', 'excerpt' ) as $area ) : ?>
+									<td>
+										<input type="checkbox"
+											name="<?php echo esc_attr( $name ); ?>[per_type][<?php echo esc_attr( $post_type->name ); ?>][<?php echo esc_attr( $area ); ?>]"
+											value="1"
+											<?php checked( ! empty( $config['areas'][ $area ] ) ); ?>>
+									</td>
+								<?php endforeach; ?>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+				<p class="description">
+					<?php esc_html_e( 'Подсказка: «Вся страница» нужна, когда текст зашит в шаблонах темы. Для записей обычно достаточно «Контент» + ACF. Если ничего не отмечено у всех типов — текст не обрабатывается.', 'kashenko-typograph' ); ?>
+				</p>
+
+				<h2><?php esc_html_e( 'Исключения', 'kashenko-typograph' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Режим', 'kashenko-typograph' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'ID записей', 'kashenko-typograph' ); ?></th>
 						<td>
-							<span class="kt-field">
-								<label>
-									<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[full_page]" value="1" <?php checked( ! empty( $options['full_page'] ) ); ?>>
-									<?php esc_html_e( 'Типографировать всю страницу целиком', 'kashenko-typograph' ); ?>
-								</label>
-							</span>
+							<input type="text" class="regular-text" name="<?php echo esc_attr( $name ); ?>[exclude_ids]" value="<?php echo esc_attr( (string) $options['exclude_ids'] ); ?>">
 							<p class="description">
-								<?php
-								esc_html_e(
-									'Нужно для текста, зашитого прямо в шаблонах темы, — он обрабатывается вместе с готовым HTML. Когда режим включён, галочки «Области» ниже не используются. Страницы кэшируются, поэтому обработка выполняется один раз при генерации кэша.',
-									'kashenko-typograph'
-								);
-								?>
+								<?php esc_html_e( 'Страницы, которые не типографируются совсем: ID через запятую, например 1088, 2139.', 'kashenko-typograph' ); ?>
 							</p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Области', 'kashenko-typograph' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Ярлыки записей', 'kashenko-typograph' ); ?></th>
 						<td>
-							<fieldset>
-								<?php
-								$areas = array(
-									'content'     => __( 'Контент записей и страниц', 'kashenko-typograph' ) . ' (<code>the_content</code>)',
-									'acf_wysiwyg' => __( 'Поля ACF: визуальный редактор', 'kashenko-typograph' ) . ' (<code>wysiwyg</code>)',
-									'acf_text'    => __( 'Поля ACF: строка и текстовая область', 'kashenko-typograph' ) . ' (<code>text</code>, <code>textarea</code>)',
-									'title'       => __( 'Заголовки записей', 'kashenko-typograph' ) . ' (<code>the_title</code>)',
-									'excerpt'     => __( 'Анонсы', 'kashenko-typograph' ) . ' (<code>the_excerpt</code>)',
-								);
-
-								foreach ( $areas as $area => $label ) :
-									?>
-									<span class="kt-field">
-										<label>
-											<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[areas][<?php echo esc_attr( $area ); ?>]" value="1" <?php checked( ! empty( $options['areas'][ $area ] ) ); ?>>
-											<?php echo wp_kses_post( $label ); ?>
-										</label>
-									</span>
-								<?php endforeach; ?>
-							</fieldset>
+							<input type="text" class="regular-text" name="<?php echo esc_attr( $name ); ?>[exclude_slugs]" value="<?php echo esc_attr( (string) $options['exclude_slugs'] ); ?>">
+							<p class="description">
+								<?php esc_html_e( 'Ярлыки (slug) через запятую, например price, contacts.', 'kashenko-typograph' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Шаблоны', 'kashenko-typograph' ); ?></th>
+						<td>
+							<input type="text" class="regular-text" name="<?php echo esc_attr( $name ); ?>[exclude_templates]" value="<?php echo esc_attr( (string) $options['exclude_templates'] ); ?>">
+							<p class="description">
+								<?php esc_html_e( 'Имена шаблонов через запятую, например page-pris.php. Достаточно имени файла.', 'kashenko-typograph' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'CSS-селекторы', 'kashenko-typograph' ); ?></th>
+						<td>
+							<textarea name="<?php echo esc_attr( $name ); ?>[exclude_selectors]" rows="3" class="large-text code" placeholder=".no-typograph, .price-table, #code"><?php echo esc_textarea( (string) $options['exclude_selectors'] ); ?></textarea>
+							<p class="description">
+								<?php esc_html_e( 'Блоки, которые не типографируются в режиме «вся страница». Простые селекторы: .класс, #id, тег, [атрибут], [атрибут="значение"]. Через запятую или с новой строки.', 'kashenko-typograph' ); ?>
+							</p>
 						</td>
 					</tr>
 				</table>
@@ -359,6 +442,8 @@ final class Settings {
 							<fieldset>
 								<?php
 								$extra = array(
+									'abbreviation' => __( 'Сокращения: «т.е.», «т.д.», «и др.», «г.», «ул.» — неразрывный пробел после', 'kashenko-typograph' ),
+									'range'        => __( 'Диапазоны чисел: «10-15» → «10–15»', 'kashenko-typograph' ),
 									'nbsp_number'  => __( 'Числа и единицы: «45 000 руб.», «10 лет»', 'kashenko-typograph' ),
 									'nbsp_initial' => __( 'Инициалы: «И. И. Иванов»', 'kashenko-typograph' ),
 									'nbsp_mdash'   => __( 'Пробелы вокруг тире', 'kashenko-typograph' ),

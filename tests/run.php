@@ -63,6 +63,7 @@ function wp_json_encode( $value ) {
 
 require __DIR__ . '/../lib/typograph/autoload.php';
 require __DIR__ . '/../includes/class-typographer.php';
+require __DIR__ . '/../includes/class-html-protector.php';
 require __DIR__ . '/../includes/class-settings.php';
 
 use Kashenko\Typograph\Typographer;
@@ -174,6 +175,30 @@ assert_same( 'токенов на 1000 строк меньше 10000', count( $t
 assert_same( 'текст после отступа обработан', strpos( $out, "\u{00A0}" ) !== false, true );
 assert_same( 'отступ сохранён (есть ведущий таб)', strpos( $out, "\t<p>" ) !== false, true );
 
+echo "\nДиапазоны чисел\n";
+assert_same( 'дефис между числами', typo( '10-15 минут' ), '10–15~минут' );
+assert_same( 'тире с пробелами', typo( 'от 3 - 5 дней' ), 'от~3–5~дней' );
+assert_same( 'длинное тире между числами', typo( '5 — 10 штук' ), '5–10~штук' );
+assert_same( 'телефон не трогаем', typo( '78-30-87' ), "78\u{2011}30\u{2011}87" );
+assert_same( 'дата не трогаем', typo( '2024-12-31' ), "2024\u{2011}12\u{2011}31" );
+assert_same( 'минус не трогаем', strpos( typo( 't = -5' ), '–' ) === false, true );
+
+echo "\nСокращения\n";
+assert_same( 'т.е.', typo( 'т.е. и т.д.' ), 'т.е.~и~т.д.' );
+assert_same( 'г. и ул.', typo( 'г. Омск, ул. Ленина' ), 'г.~Омск, ул.~Ленина' );
+assert_same( 'конец предложения не клеим', typo( 'Он пришёл. Врач сказал.' ), 'Он пришёл. Врач сказал.' );
+assert_same( 'после слова с точкой не клеим', typo( 'Это слово. Другое' ), 'Это слово. Другое' );
+
+echo "\nЗащита блоков селекторами\n";
+$html = '<div class="a"><p>и он</p><div class="no-typograph"><p>и он</p></div></div>';
+$res  = \Kashenko\Typograph\HtmlProtector::protect( $html, array( '.no-typograph' ) );
+assert_same( 'блок заменён заглушкой', count( $res[1] ), 1 );
+assert_same( 'возврат на место', \Kashenko\Typograph\HtmlProtector::restore( $res[0], $res[1] ), $html );
+assert_same( 'несовпадающий селектор', count( \Kashenko\Typograph\HtmlProtector::protect( $html, array( '.other' ) )[1] ), 0 );
+assert_same( 'селектор по id', count( \Kashenko\Typograph\HtmlProtector::protect( '<span id="x">и он</span>', array( '#x' ) )[1] ), 1 );
+assert_same( 'селектор по тегу', count( \Kashenko\Typograph\HtmlProtector::protect( '<table><tr><td>и он</td></tr></table>', array( 'table' ) )[1] ), 1 );
+assert_same( 'селектор по атрибуту', count( \Kashenko\Typograph\HtmlProtector::protect( '<div data-no="1">и он</div>', array( '[data-no]' ) )[1] ), 1 );
+
 echo "\nСанитизация настроек\n";
 
 $clean = Settings::sanitize(
@@ -202,9 +227,43 @@ assert_same( 'свои слова сохранены', $clean['preposition_extra
 assert_same( 'пустой ввод → значения по умолчанию', Settings::sanitize( array() )['enabled'], 0 );
 assert_same( 'пустой список типов', Settings::sanitize( array() )['post_types'], array() );
 
+echo "\nМатрица настроек по типам записей\n";
+$clean2 = Settings::sanitize(
+	array(
+		'enabled'  => 1,
+		'per_type' => array(
+			'post' => array( 'content' => 1, 'acf_text' => 1 ),
+			'page' => array( 'full_page' => 1 ),
+		),
+		'range'        => 1,
+		'abbreviation' => 0,
+		'exclude_ids'  => '1088, 2139; drop table',
+		'exclude_slugs' => 'price, contacts',
+		'exclude_templates' => 'page-pris.php',
+		'exclude_selectors' => ".no-typograph\n.price-table",
+	)
+);
+assert_same( 'типы из матрицы', implode( ',', $clean2['post_types'] ), 'post,page' );
+assert_same( 'post: контент включён', $clean2['per_type']['post']['content'], 1 );
+assert_same( 'post: вся страница выключена', $clean2['per_type']['post']['full_page'], 0 );
+assert_same( 'page: вся страница включена', $clean2['per_type']['page']['full_page'], 1 );
+assert_same( 'page: контент выключен', $clean2['per_type']['page']['content'], 0 );
+assert_same( 'range сохранён', $clean2['range'], 1 );
+assert_same( 'abbreviation выключен', $clean2['abbreviation'], 0 );
+assert_same( 'ID исключений очищены', $clean2['exclude_ids'], '1088, 2139' );
+assert_same( 'ярлыки исключений сохранены', $clean2['exclude_slugs'], 'price, contacts' );
+assert_same( 'шаблоны исключений сохранены', $clean2['exclude_templates'], 'page-pris.php' );
+assert_same( 'селекторы исключений сохранены', $clean2['exclude_selectors'], ".no-typograph\n.price-table" );
+assert_same( 'тип без галочек выключен', Settings::sanitize( array( 'per_type' => array() ) )['post_types'], array() );
+
 echo "\nЗначения по умолчанию\n";
 $defaults = Typographer::defaults();
 assert_same( 'enabled = 1', $defaults['enabled'], 1 );
+assert_same( 'range = 1', $defaults['range'], 1 );
+assert_same( 'abbreviation = 1', $defaults['abbreviation'], 1 );
+assert_same( 'per_type пуст', $defaults['per_type'], array() );
+assert_same( 'exclude_ids пуст', $defaults['exclude_ids'], '' );
+assert_same( 'exclude_selectors пуст', $defaults['exclude_selectors'], '' );
 assert_same( 'post_types пуст', $defaults['post_types'], array() );
 assert_same( 'country: preposition = 1', $defaults['preposition'], 1 );
 assert_same( 'short_word = 0', $defaults['short_word'], 0 );

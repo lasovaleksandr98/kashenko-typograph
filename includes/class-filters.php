@@ -30,24 +30,36 @@ final class Filters {
 	private static $queried_post_type = '';
 
 	/**
+	 * Включён ли для этого запроса режим «вся страница».
+	 *
+	 * Если да — фильтры the_content / the_title / ACF ничего не делают:
+	 * иначе текст обработается дважды.
+	 *
+	 * @var bool
+	 */
+	private static $buffer_active = false;
+
+	/**
+	 * Кэш проверки исключения текущего запроса.
+	 *
+	 * @var bool|null
+	 */
+	private static $excluded_request = null;
+
+	/**
 	 * Вешает фильтры.
 	 */
 	public static function init() {
 		add_action( 'wp', array( __CLASS__, 'capture_queried_post_type' ) );
-
-		$options = Typographer::options();
+		add_action( 'template_redirect', array( __CLASS__, 'start_buffer' ), 1 );
 
 		/*
-		 * Режим «вся страница»: типографируем готовый HTML после рендера.
-		 * Тогда отдельные фильтры не нужны — иначе текст обработается
-		 * дважды (результат тот же, но время тратится зря).
+		 * Фильтры регистрируем всегда: режим «вся страница» теперь
+		 * выбирается для каждого типа записи отдельно и становится
+		 * известен только на template_redirect. Если буфер включён,
+		 * фильтры ниже ничего не делают (см. $buffer_active), чтобы
+		 * текст не обработался дважды.
 		 */
-		if ( ! empty( $options['full_page'] ) ) {
-			add_action( 'template_redirect', array( __CLASS__, 'start_buffer' ), 1 );
-
-			return;
-		}
-
 		add_filter( 'the_content', array( __CLASS__, 'filter_content' ), 20 );
 		add_filter( 'the_excerpt', array( __CLASS__, 'filter_excerpt' ), 20 );
 		add_filter( 'the_title', array( __CLASS__, 'filter_title' ), 20, 2 );
@@ -73,15 +85,32 @@ final class Filters {
 			return;
 		}
 
+		/* Страница в списке исключений — не трогаем целиком. */
+		if ( self::request_excluded() ) {
+			return;
+		}
+
+		$type = self::current_type();
+
+		/*
+		 * Режим «вся страница» для этого типа записи может быть выключен —
+		 * тогда работают обычные фильтры the_content / ACF по областям.
+		 */
+		if ( '' === $type || ! Typographer::is_full_page_for( $type ) ) {
+			return;
+		}
+
+		self::$buffer_active = true;
+
 		ob_start( array( __CLASS__, 'filter_full_page' ) );
 	}
 
 	/**
-	 * Разрешён ли тип записи текущей страницы.
+	 * Тип записи текущего запроса.
 	 *
-	 * @return bool
+	 * @return string
 	 */
-	private static function is_type_allowed() {
+	private static function current_type() {
 		$type      = '';
 		$object_id = get_queried_object_id();
 
@@ -103,6 +132,17 @@ final class Filters {
 		if ( '' === $type && ( is_home() || is_search() || is_category() || is_tag() || is_date() || is_author() || is_archive() ) ) {
 			$type = 'post';
 		}
+
+		return (string) $type;
+	}
+
+	/**
+	 * Разрешён ли тип записи текущей страницы.
+	 *
+	 * @return bool
+	 */
+	private static function is_type_allowed() {
+		$type = self::current_type();
 
 		if ( '' === $type ) {
 			return true;
@@ -158,13 +198,11 @@ final class Filters {
 	 * @return string
 	 */
 	public static function filter_content( $content ) {
-		if ( ! is_string( $content ) || '' === $content || self::is_admin_context() ) {
+		if ( self::$buffer_active || self::request_excluded() ) {
 			return $content;
 		}
 
-		$options = Typographer::options();
-
-		if ( empty( $options['areas']['content'] ) ) {
+		if ( ! is_string( $content ) || '' === $content || self::is_admin_context() ) {
 			return $content;
 		}
 
@@ -172,6 +210,14 @@ final class Filters {
 
 		if ( ! $post_type ) {
 			$post_type = self::$queried_post_type;
+		}
+
+		if ( '' === $post_type || ! Typographer::area_enabled( 'content', $post_type ) ) {
+			return $content;
+		}
+
+		if ( Typographer::is_excluded_post( self::current_post_id() ) ) {
+			return $content;
 		}
 
 		return Typographer::process_for_post( $content, $post_type );
@@ -184,13 +230,11 @@ final class Filters {
 	 * @return string
 	 */
 	public static function filter_excerpt( $excerpt ) {
-		if ( ! is_string( $excerpt ) || '' === $excerpt || self::is_admin_context() ) {
+		if ( self::$buffer_active || self::request_excluded() ) {
 			return $excerpt;
 		}
 
-		$options = Typographer::options();
-
-		if ( empty( $options['areas']['excerpt'] ) ) {
+		if ( ! is_string( $excerpt ) || '' === $excerpt || self::is_admin_context() ) {
 			return $excerpt;
 		}
 
@@ -198,6 +242,14 @@ final class Filters {
 
 		if ( ! $post_type ) {
 			$post_type = self::$queried_post_type;
+		}
+
+		if ( '' === $post_type || ! Typographer::area_enabled( 'excerpt', $post_type ) ) {
+			return $excerpt;
+		}
+
+		if ( Typographer::is_excluded_post( self::current_post_id() ) ) {
+			return $excerpt;
 		}
 
 		return Typographer::process_for_post( $excerpt, $post_type );
@@ -211,23 +263,55 @@ final class Filters {
 	 * @return string
 	 */
 	public static function filter_title( $title, $post_id = 0 ) {
+		if ( self::$buffer_active || self::request_excluded() ) {
+			return $title;
+		}
+
 		if ( ! is_string( $title ) || '' === $title || self::is_admin_context() ) {
 			return $title;
 		}
 
-		$options = Typographer::options();
+		$post_id   = (int) $post_id;
+		$post_type = $post_id ? get_post_type( $post_id ) : '';
 
-		if ( empty( $options['areas']['title'] ) ) {
+		if ( ! $post_type || ! Typographer::area_enabled( 'title', $post_type ) ) {
 			return $title;
 		}
 
-		$post_type = get_post_type( (int) $post_id );
-
-		if ( ! $post_type ) {
+		if ( Typographer::is_excluded_post( $post_id ) ) {
 			return $title;
 		}
 
 		return Typographer::process_for_post( $title, $post_type );
+	}
+
+	/**
+	 * ID текущей записи в цикле.
+	 *
+	 * @return int
+	 */
+	private static function current_post_id() {
+		if ( function_exists( 'get_the_ID' ) ) {
+			return (int) get_the_ID();
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Исключён ли текущий запрос (страница в списке исключений).
+	 *
+	 * Проверяется один раз за запрос: на странице прайса ACF-фильтр
+	 * вызывается тысячи раз, и каждый раз гонять списки незачем.
+	 *
+	 * @return bool
+	 */
+	private static function request_excluded() {
+		if ( null === self::$excluded_request ) {
+			self::$excluded_request = Typographer::is_excluded_request();
+		}
+
+		return self::$excluded_request;
 	}
 
 	/**
@@ -243,6 +327,10 @@ final class Filters {
 	 * @return mixed
 	 */
 	public static function filter_acf_value( $value, $post_id = 0, $field = array() ) {
+		if ( self::$buffer_active || self::request_excluded() ) {
+			return $value;
+		}
+
 		if ( ! is_string( $value ) || '' === $value || self::is_admin_context() ) {
 			return $value;
 		}
@@ -251,16 +339,10 @@ final class Filters {
 		$type  = isset( $field['type'] ) ? (string) $field['type'] : '';
 		$name  = isset( $field['name'] ) ? (string) $field['name'] : '';
 
-		$options = Typographer::options();
-
 		if ( 'wysiwyg' === $type ) {
-			if ( empty( $options['areas']['acf_wysiwyg'] ) ) {
-				return $value;
-			}
+			$area = 'acf_wysiwyg';
 		} elseif ( 'text' === $type || 'textarea' === $type ) {
-			if ( empty( $options['areas']['acf_text'] ) ) {
-				return $value;
-			}
+			$area = 'acf_text';
 
 			if ( self::is_excluded_field( $name ) ) {
 				return $value;
@@ -276,6 +358,21 @@ final class Filters {
 		$field_post_type = self::resolve_post_type( $post_id );
 
 		if ( ! Typographer::is_enabled_for( $field_post_type ) && ! Typographer::is_enabled_for( self::$queried_post_type ) ) {
+			return $value;
+		}
+
+		/*
+		 * Область ACF тоже своя для каждого типа записи: если для типа
+		 * выключен wysiwyg или text, поле не обрабатывается.
+		 */
+		$area_ok = ( '' !== $field_post_type && Typographer::area_enabled( $area, $field_post_type ) )
+			|| ( '' !== self::$queried_post_type && Typographer::area_enabled( $area, self::$queried_post_type ) );
+
+		if ( ! $area_ok ) {
+			return $value;
+		}
+
+		if ( is_numeric( $post_id ) && Typographer::is_excluded_post( (int) $post_id ) ) {
 			return $value;
 		}
 

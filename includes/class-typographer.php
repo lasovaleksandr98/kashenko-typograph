@@ -62,11 +62,42 @@ final class Typographer {
 				'title'       => 0,
 				'excerpt'     => 0,
 			),
+
+			/*
+			 * Настройки по каждому типу записи.
+			 *
+			 * type => array(
+			 *   'full_page'   => 0/1,
+			 *   'content'     => 0/1,
+			 *   'acf_wysiwyg' => 0/1,
+			 *   'acf_text'    => 0/1,
+			 *   'title'       => 0/1,
+			 *   'excerpt'     => 0/1,
+			 * )
+			 *
+			 * Если для типа записи нет строки — берутся общие настройки
+			 * areas и full_page выше (так работают установки, сохранённые
+			 * в версиях до 1.4).
+			 */
+			'per_type'       => array(),
+
 			'quotes'         => 1,
 			'dash'           => 1,
 			'ellipsis'       => 1,
 			'short_word'     => 0,
 			'preposition'    => 1,
+
+			/*
+			 * Числовой диапазон: дефис или тире между числами становится
+			 * коротким тире без пробелов: «10-15» → «10–15».
+			 */
+			'range'          => 1,
+
+			/*
+			 * Неразрывный пробел после сокращений: «т.е.», «т.д.», «и др.»,
+			 * «г.», «ул.», «см.».
+			 */
+			'abbreviation'   => 1,
 
 			/*
 			 * Свои слова, после которых нужен неразрывный пробел:
@@ -84,6 +115,26 @@ final class Typographer {
 			'nbsp_initial'   => 1,
 			'nbsp_mdash'     => 1,
 			'special'        => 1,
+
+			/*
+			 * Исключения: страницы, которые не типографируются совсем.
+			 *
+			 * exclude_ids       — ID записей и страниц через запятую.
+			 * exclude_slugs     — ярлыки записей через запятую.
+			 * exclude_templates — имена шаблонов через запятую,
+			 *                     например page-pris.php.
+			 */
+			'exclude_ids'      => '',
+			'exclude_slugs'    => '',
+			'exclude_templates' => '',
+
+			/*
+			 * CSS-селекторы блоков, которые не типографируются в режиме
+			 * «вся страница». Поддерживаются простые селекторы: .класс,
+			 * #id, тег, [атрибут], [атрибут="значение"].
+			 * Например: .no-typograph, .price-table.
+			 */
+			'exclude_selectors' => '',
 
 			/*
 			 * Поля ACF типа text/textarea, которые выводятся внутрь
@@ -122,6 +173,31 @@ final class Typographer {
 						$options['areas'][ $area ] = empty( $areas[ $area ] ) ? 0 : 1;
 					}
 				}
+
+				continue;
+			}
+
+			if ( 'per_type' === $key ) {
+				$rows = is_array( $value ) ? $value : array();
+				$per  = array();
+
+				foreach ( $rows as $type => $row ) {
+					if ( ! is_array( $row ) ) {
+						continue;
+					}
+
+					$clean = array();
+
+					foreach ( array( 'full_page', 'content', 'acf_wysiwyg', 'acf_text', 'title', 'excerpt' ) as $flag ) {
+						if ( array_key_exists( $flag, $row ) ) {
+							$clean[ $flag ] = empty( $row[ $flag ] ) ? 0 : 1;
+						}
+					}
+
+					$per[ (string) $type ] = $clean;
+				}
+
+				$options['per_type'] = $per;
 
 				continue;
 			}
@@ -228,6 +304,175 @@ final class Typographer {
 		}
 
 		return in_array( $post_type, array_map( 'strval', (array) $options['post_types'] ), true );
+	}
+
+	/**
+	 * Настройки для одного типа записи.
+	 *
+	 * Если для типа есть своя строка в per_type — берётся она,
+	 * иначе — общие areas и full_page (совместимость со старыми установками).
+	 *
+	 * @param string $post_type Тип записи.
+	 * @return array{full_page: int, areas: array<string, int>}
+	 */
+	public static function type_config( $post_type ) {
+		$options = self::options();
+		$type    = (string) $post_type;
+		$areas   = $options['areas'];
+		$page    = empty( $options['full_page'] ) ? 0 : 1;
+
+		if ( '' !== $type && isset( $options['per_type'][ $type ] ) && is_array( $options['per_type'][ $type ] ) ) {
+			$row = $options['per_type'][ $type ];
+
+			if ( array_key_exists( 'full_page', $row ) ) {
+				$page = empty( $row['full_page'] ) ? 0 : 1;
+			}
+
+			foreach ( $areas as $area => $default ) {
+				if ( array_key_exists( $area, $row ) ) {
+					$areas[ $area ] = empty( $row[ $area ] ) ? 0 : 1;
+				}
+			}
+		}
+
+		return array(
+			'full_page' => $page,
+			'areas'     => $areas,
+		);
+	}
+
+	/**
+	 * Включён ли режим «вся страница» для типа записи.
+	 *
+	 * @param string $post_type Тип записи.
+	 * @return bool
+	 */
+	public static function is_full_page_for( $post_type ) {
+		$config = self::type_config( $post_type );
+
+		return ! empty( $config['full_page'] );
+	}
+
+	/**
+	 * Включена ли область обработки для типа записи.
+	 *
+	 * @param string $area      content|acf_wysiwyg|acf_text|title|excerpt.
+	 * @param string $post_type Тип записи.
+	 * @return bool
+	 */
+	public static function area_enabled( $area, $post_type ) {
+		if ( '' === (string) $post_type ) {
+			return false;
+		}
+
+		$config = self::type_config( $post_type );
+
+		return ! empty( $config['areas'][ $area ] );
+	}
+
+	/**
+	 * Страница исключена из обработки по ID, ярлыку или шаблону.
+	 *
+	 * @param int $post_id ID записи.
+	 * @return bool
+	 */
+	public static function is_excluded_post( $post_id ) {
+		$post_id = (int) $post_id;
+
+		if ( $post_id <= 0 ) {
+			return false;
+		}
+
+		$options = self::options();
+
+		$ids = self::list_items( $options['exclude_ids'] ?? '' );
+
+		if ( $ids && in_array( (string) $post_id, $ids, true ) ) {
+			return true;
+		}
+
+		$slugs = self::list_items( $options['exclude_slugs'] ?? '' );
+
+		if ( $slugs && function_exists( 'get_post' ) ) {
+			$post = get_post( $post_id );
+
+			if ( $post && in_array( mb_strtolower( (string) $post->post_name ), array_map( 'mb_strtolower', $slugs ), true ) ) {
+				return true;
+			}
+		}
+
+		$templates = self::list_items( $options['exclude_templates'] ?? '' );
+
+		if ( $templates && function_exists( 'get_page_template_slug' ) ) {
+			$template = (string) get_page_template_slug( $post_id );
+
+			if ( '' !== $template && 'default' !== $template ) {
+				$base = basename( $template );
+
+				foreach ( $templates as $item ) {
+					if ( $item === $template || $item === $base ) {
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Исключён ли основной запрос (страница) целиком.
+	 *
+	 * @return bool
+	 */
+	public static function is_excluded_request() {
+		if ( ! function_exists( 'get_queried_object_id' ) ) {
+			return false;
+		}
+
+		return self::is_excluded_post( (int) get_queried_object_id() );
+	}
+
+	/**
+	 * CSS-селекторы блоков, которые не типографируются.
+	 *
+	 * Список через запятую или перевод строки.
+	 *
+	 * @return string[]
+	 */
+	public static function selector_list() {
+		$options = self::options();
+		$raw     = isset( $options['exclude_selectors'] ) ? (string) $options['exclude_selectors'] : '';
+
+		if ( '' === trim( $raw ) ) {
+			return array();
+		}
+
+		$items = preg_split( '/[\r\n,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY );
+
+		if ( ! is_array( $items ) ) {
+			return array();
+		}
+
+		return array_values( array_filter( array_map( 'trim', $items ) ) );
+	}
+
+	/**
+	 * Разбирает список через запятую/пробел в массив строк.
+	 *
+	 * @param mixed $raw Исходная строка.
+	 * @return string[]
+	 */
+	private static function list_items( $raw ) {
+		$raw = trim( (string) $raw );
+
+		if ( '' === $raw ) {
+			return array();
+		}
+
+		$items = preg_split( '/[\s,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY );
+
+		return is_array( $items ) ? $items : array();
 	}
 
 	/**
@@ -382,10 +627,26 @@ final class Typographer {
 			}
 		}
 
+		$original  = $html;
+		$map       = array();
+		$selectors = self::selector_list();
+
+		if ( $selectors ) {
+			list( $protected, $map ) = HtmlProtector::protect( $html, $selectors );
+
+			if ( ! empty( $map ) ) {
+				$html = $protected;
+			}
+		}
+
 		try {
 			$result = self::engine()->format( $html );
 		} catch ( \Throwable $e ) {
-			return $html;
+			return $original;
+		}
+
+		if ( ! empty( $map ) ) {
+			$result = HtmlProtector::restore( $result, $map );
 		}
 
 		/*
@@ -496,7 +757,7 @@ final class Typographer {
 		$options = self::options();
 		$subset  = array();
 
-		foreach ( array( 'quotes', 'dash', 'ellipsis', 'short_word', 'preposition', 'preposition_extra', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special' ) as $key ) {
+		foreach ( array( 'quotes', 'dash', 'ellipsis', 'short_word', 'preposition', 'preposition_extra', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special', 'range', 'abbreviation', 'exclude_selectors' ) as $key ) {
 			$subset[ $key ] = $options[ $key ] ?? null;
 		}
 
@@ -521,6 +782,7 @@ final class Typographer {
 			'mdash-to-ndash'  => true,
 			'ndash-to-mdash'  => true,
 			'hyphen-to-nbhy'  => true,
+			'number-range'    => (bool) $options['range'],
 		) : array();
 
 		$special = $options['special'] ? array(
@@ -558,6 +820,7 @@ final class Typographer {
 					'short-word'        => $short_word > 0 ? $short_word : false,
 					'preposition'       => (bool) $options['preposition'],
 					'preposition-extra' => $extra_words,
+					'abbreviation'      => (bool) $options['abbreviation'],
 				),
 				'special'  => $special,
 			)

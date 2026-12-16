@@ -171,6 +171,8 @@ final class Typograph
             'mdash-to-ndash' => true,
             'ndash-to-mdash' => true,
             'hyphen-to-nbhy' => true,
+            // KashenkoTypograph: числовой диапазон «10-15» → «10–15».
+            'number-range' => true,
         ],
         'nbsp' => [
             'initial' => true,
@@ -180,6 +182,8 @@ final class Typograph
             // KashenkoTypograph: словарь предлогов, союзов и частиц.
             'preposition' => true,
             'preposition-extra' => [],
+            // KashenkoTypograph: неразрывный пробел после сокращений.
+            'abbreviation' => true,
         ],
         'special' => [
             'copyright' => true,
@@ -230,6 +234,9 @@ final class Typograph
     private function getDashRules(): array
     {
         return [
+            // KashenkoTypograph: числовой диапазон — раньше остальных правил,
+            // чтобы дефис между числами не стал неразрывным дефисом.
+            Dash\NumberRange::class => !empty($this->options['dash']['number-range']),
             Dash\HyphenToMinus::class => !empty($this->options['dash']['hyphen-to-minus']),
             Dash\HyphenToMdash::class => !empty($this->options['dash']['hyphen-to-mdash']),
             Dash\NdashToMdash::class => !empty($this->options['dash']['ndash-to-mdash']),
@@ -252,6 +259,8 @@ final class Typograph
             Nbsp\ShortWord::class => !empty($this->options['nbsp']['short-word']),
             // KashenkoTypograph: предлоги и союзы по словарю.
             Nbsp\Preposition::class => !empty($this->options['nbsp']['preposition']),
+            // KashenkoTypograph: неразрывный пробел после сокращений.
+            Nbsp\Abbreviation::class => !empty($this->options['nbsp']['abbreviation']),
         ];
     }
 

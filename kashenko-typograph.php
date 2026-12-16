@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       KashenkoTypograph
  * Description:       Автоматическая типографика русского текста на выводе: неразрывные пробелы после предлогов и союзов, тире, кавычки, многоточия. Работает с контентом записей и полями ACF.
- * Version:           1.3.0
+ * Version:           1.4.0
  * Requires at least: 6.0
  * Requires PHP:      8.1
  * Author:            Kashenko
@@ -17,12 +17,13 @@ namespace Kashenko\Typograph;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KASHENKO_TYPOGRAPH_VERSION', '1.3.0' );
+define( 'KASHENKO_TYPOGRAPH_VERSION', '1.4.0' );
 define( 'KASHENKO_TYPOGRAPH_FILE', __FILE__ );
 define( 'KASHENKO_TYPOGRAPH_DIR', __DIR__ );
 
 require_once __DIR__ . '/lib/typograph/autoload.php';
 require_once __DIR__ . '/includes/class-typographer.php';
+require_once __DIR__ . '/includes/class-html-protector.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/class-filters.php';
 
