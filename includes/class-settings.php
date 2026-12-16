@@ -114,13 +114,17 @@ final class Settings {
 			$out['areas'][ $area ] = empty( $input['areas'][ $area ] ) ? 0 : 1;
 		}
 
-		foreach ( array( 'quotes', 'dash', 'ellipsis', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special' ) as $flag ) {
+		foreach ( array( 'quotes', 'dash', 'ellipsis', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special', 'preposition', 'full_page' ) as $flag ) {
 			$out[ $flag ] = empty( $input[ $flag ] ) ? 0 : 1;
 		}
 
 		$out['short_word'] = isset( $input['short_word'] )
 			? max( 0, min( 5, (int) $input['short_word'] ) )
-			: 2;
+			: 0;
+
+		$out['preposition_extra'] = isset( $input['preposition_extra'] )
+			? sanitize_textarea_field( (string) $input['preposition_extra'] )
+			: '';
 
 		$out['exclude_fields'] = isset( $input['exclude_fields'] )
 			? sanitize_textarea_field( (string) $input['exclude_fields'] )
@@ -205,6 +209,20 @@ final class Settings {
 				<h2>Что обрабатывать</h2>
 				<table class="form-table" role="presentation">
 					<tr>
+						<th scope="row">Режим</th>
+						<td>
+							<label style="display:block;margin-bottom:6px;">
+								<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[full_page]" value="1" <?php checked( ! empty( $options['full_page'] ) ); ?>>
+								Типографировать всю страницу целиком
+							</label>
+							<p class="description">
+								Нужно для текста, зашитого прямо в шаблонах темы, — он обрабатывается вместе
+								с готовым HTML. Когда режим включён, галочки «Области» ниже не используются.
+								Страницы кэшируются, поэтому обработка выполняется один раз при генерации кэша.
+							</p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row">Области</th>
 						<td>
 							<fieldset>
@@ -236,7 +254,28 @@ final class Settings {
 				<h2>Правила типографики</h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Неразрывные пробелы</th>
+						<th scope="row">Предлоги и союзы</th>
+						<td>
+							<label style="display:block;margin-bottom:8px;">
+								<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[preposition]" value="1" <?php checked( ! empty( $options['preposition'] ) ); ?>>
+								Клеить предлоги и&nbsp;союзы к&nbsp;следующему слову, частицы — к&nbsp;предыдущему
+							</label>
+							<p class="description">
+								Работает по словарю, а не по длине: «для&nbsp;вас», «или&nbsp;он»,
+								«через&nbsp;день», «между&nbsp;нами», «согласно&nbsp;приказу»,
+								«в&nbsp;течение&nbsp;месяца», «подходит&nbsp;ли». Так же обрабатываются
+								«в&nbsp;соответствии», «в&nbsp;том&nbsp;числе», «за&nbsp;счёт».
+							</p>
+							<label style="display:block;margin:10px 0 4px;">Свои слова</label>
+							<textarea name="<?php echo esc_attr( Typographer::OPTION ); ?>[preposition_extra]" rows="3" class="large-text code" placeholder="например, также, поэтому, которые"><?php echo esc_textarea( (string) $options['preposition_extra'] ); ?></textarea>
+							<p class="description">
+								Дополнительные слова, после которых нужен неразрывный пробел: через запятую
+								или по одному в строке.
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Короткие слова</th>
 						<td>
 							<label>
 								Короткие слова до
@@ -246,9 +285,9 @@ final class Settings {
 								символов
 							</label>
 							<p class="description">
-								После предлогов, союзов и&nbsp;частиц такой длины ставится неразрывный пробел:
-								«и&nbsp;узнайте», «на&nbsp;приём», «подходит&nbsp;ли». <code>0</code> — выключить правило.
-								Обычно достаточно <code>2</code>.
+								Дополнительное правило по длине: клеит любые слова короче N символов.
+								<code>0</code> — выключено, и это рекомендуемый режим: словарь выше точнее.
+								Ставьте <code>2–3</code>, только если нужен «запас» для незнакомых слов.
 							</p>
 						</td>
 					</tr>

@@ -35,6 +35,19 @@ final class Filters {
 	public static function init() {
 		add_action( 'wp', array( __CLASS__, 'capture_queried_post_type' ) );
 
+		$options = Typographer::options();
+
+		/*
+		 * Режим «вся страница»: типографируем готовый HTML после рендера.
+		 * Тогда отдельные фильтры не нужны — иначе текст обработается
+		 * дважды (результат тот же, но время тратится зря).
+		 */
+		if ( ! empty( $options['full_page'] ) ) {
+			add_action( 'template_redirect', array( __CLASS__, 'start_buffer' ), 1 );
+
+			return;
+		}
+
 		add_filter( 'the_content', array( __CLASS__, 'filter_content' ), 20 );
 		add_filter( 'the_excerpt', array( __CLASS__, 'filter_excerpt' ), 20 );
 		add_filter( 'the_title', array( __CLASS__, 'filter_title' ), 20, 2 );
@@ -42,6 +55,85 @@ final class Filters {
 		if ( function_exists( 'acf_get_field' ) || class_exists( 'ACF' ) ) {
 			add_filter( 'acf/format_value', array( __CLASS__, 'filter_acf_value' ), 5, 3 );
 		}
+	}
+
+	/**
+	 * Включает буферизацию вывода для режима «вся страница».
+	 */
+	public static function start_buffer() {
+		if ( is_admin() || wp_doing_ajax() || is_feed() || is_404() ) {
+			return;
+		}
+
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			return;
+		}
+
+		if ( ! self::is_type_allowed() ) {
+			return;
+		}
+
+		ob_start( array( __CLASS__, 'filter_full_page' ) );
+	}
+
+	/**
+	 * Разрешён ли тип записи текущей страницы.
+	 *
+	 * @return bool
+	 */
+	private static function is_type_allowed() {
+		$type      = '';
+		$object_id = get_queried_object_id();
+
+		if ( $object_id ) {
+			$type = get_post_type( $object_id );
+			$type = $type ? $type : '';
+		}
+
+		if ( '' === $type && is_post_type_archive() ) {
+			$query_type = get_query_var( 'post_type' );
+
+			if ( is_array( $query_type ) ) {
+				$query_type = reset( $query_type );
+			}
+
+			$type = (string) $query_type;
+		}
+
+		if ( '' === $type && ( is_home() || is_search() || is_category() || is_tag() || is_date() || is_author() || is_archive() ) ) {
+			$type = 'post';
+		}
+
+		if ( '' === $type ) {
+			return true;
+		}
+
+		return Typographer::is_enabled_for( $type );
+	}
+
+	/**
+	 * Типографирует готовый HTML страницы.
+	 *
+	 * @param string $html HTML документа.
+	 * @return string
+	 */
+	public static function filter_full_page( $html ) {
+		if ( ! is_string( $html ) || strlen( $html ) < 500 ) {
+			return $html;
+		}
+
+		$head = ltrim( substr( $html, 0, 400 ) );
+
+		// Не трогаем XML (карта сайта), JSON и прочие не-HTML ответы.
+		if ( 0 === stripos( $head, '<?xml' ) ) {
+			return $html;
+		}
+
+		if ( false === stripos( $head, '<!doctype' ) && false === stripos( $head, '<html' ) ) {
+			return $html;
+		}
+
+		return Typographer::process( $html );
 	}
 
 	/**

@@ -65,7 +65,21 @@ final class Typographer {
 			'quotes'         => 1,
 			'dash'           => 1,
 			'ellipsis'       => 1,
-			'short_word'     => 2,
+			'short_word'     => 0,
+			'preposition'    => 1,
+
+			/*
+			 * Свои слова, после которых нужен неразрывный пробел:
+			 * по одному в строке или через запятую.
+			 */
+			'preposition_extra' => '',
+
+			/*
+			 * Типографировать всю страницу целиком: нужно для текста,
+			 * зашитого прямо в шаблонах темы.
+			 */
+			'full_page'      => 0,
+
 			'nbsp_number'    => 1,
 			'nbsp_initial'   => 1,
 			'nbsp_mdash'     => 1,
@@ -259,6 +273,16 @@ final class Typographer {
 
 		$short_word = (int) $options['short_word'];
 
+		$extra_words = array();
+
+		if ( ! empty( $options['preposition_extra'] ) ) {
+			$parts = preg_split( '/[\s,]+/', (string) $options['preposition_extra'], -1, PREG_SPLIT_NO_EMPTY );
+
+			foreach ( $parts as $part ) {
+				$extra_words[] = $part;
+			}
+		}
+
 		self::$engine = new \Yepteam\Typograph\Typograph(
 			array(
 				'entities' => \Yepteam\Typograph\Typograph::ENTITIES_RAW,
@@ -268,10 +292,12 @@ final class Typographer {
 				'quotes'   => $options['quotes'] ? array( array( '«', '»' ), array( '„', '“' ) ) : array(),
 				'dash'     => $dash,
 				'nbsp'     => array(
-					'initial'    => (bool) $options['nbsp_initial'],
-					'mdash'      => (bool) $options['nbsp_mdash'],
-					'number'     => (bool) $options['nbsp_number'],
-					'short-word' => $short_word > 0 ? $short_word : false,
+					'initial'           => (bool) $options['nbsp_initial'],
+					'mdash'             => (bool) $options['nbsp_mdash'],
+					'number'            => (bool) $options['nbsp_number'],
+					'short-word'        => $short_word > 0 ? $short_word : false,
+					'preposition'       => (bool) $options['preposition'],
+					'preposition-extra' => $extra_words,
 				),
 				'special'  => $special,
 			)

@@ -90,6 +90,40 @@ final class Tokenizer
             'name' => 'pre',
             'pattern' => '/<pre\b[^>]*>.*?<\/pre>/is',
         ],
+        /*
+         * KashenkoTypograph: содержимое этих тегов не типографируем.
+         * title — SEO-заголовок, code/kbd/samp — код, textarea/option — данные формы.
+         */
+        [
+            'type' => 'tag',
+            'name' => 'title',
+            'pattern' => '/<title\b[^>]*>.*?<\/title>/is',
+        ],
+        [
+            'type' => 'tag',
+            'name' => 'textarea',
+            'pattern' => '/<textarea\b[^>]*>.*?<\/textarea>/is',
+        ],
+        [
+            'type' => 'tag',
+            'name' => 'code',
+            'pattern' => '/<code\b[^>]*>.*?<\/code>/is',
+        ],
+        [
+            'type' => 'tag',
+            'name' => 'kbd',
+            'pattern' => '/<kbd\b[^>]*>.*?<\/kbd>/is',
+        ],
+        [
+            'type' => 'tag',
+            'name' => 'samp',
+            'pattern' => '/<samp\b[^>]*>.*?<\/samp>/is',
+        ],
+        [
+            'type' => 'tag',
+            'name' => 'option',
+            'pattern' => '/<option\b[^>]*>.*?<\/option>/is',
+        ],
         [
             'type' => 'tag',
             'name' => 'tag',

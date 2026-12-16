@@ -177,6 +177,9 @@ final class Typograph
             'mdash' => true,
             'number' => true,
             'short-word' => true,
+            // KashenkoTypograph: словарь предлогов, союзов и частиц.
+            'preposition' => true,
+            'preposition-extra' => [],
         ],
         'special' => [
             'copyright' => true,
@@ -247,6 +250,8 @@ final class Typograph
             Nbsp\Mdash::class => !empty($this->options['nbsp']['mdash']),
             Nbsp\Initial::class => !empty($this->options['nbsp']['initial']),
             Nbsp\ShortWord::class => !empty($this->options['nbsp']['short-word']),
+            // KashenkoTypograph: предлоги и союзы по словарю.
+            Nbsp\Preposition::class => !empty($this->options['nbsp']['preposition']),
         ];
     }
 
