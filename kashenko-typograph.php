@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       KashenkoTypograph
  * Description:       Автоматическая типографика русского текста на выводе: неразрывные пробелы после предлогов и союзов, тире, кавычки, многоточия. Работает с контентом записей и полями ACF.
- * Version:           1.1.0
+ * Version:           1.3.0
  * Requires at least: 6.0
  * Requires PHP:      8.1
  * Author:            Kashenko
@@ -17,7 +17,7 @@ namespace Kashenko\Typograph;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KASHENKO_TYPOGRAPH_VERSION', '1.1.0' );
+define( 'KASHENKO_TYPOGRAPH_VERSION', '1.3.0' );
 define( 'KASHENKO_TYPOGRAPH_FILE', __FILE__ );
 define( 'KASHENKO_TYPOGRAPH_DIR', __DIR__ );
 
@@ -35,10 +35,29 @@ if ( is_admin() ) {
 }
 
 /**
- * При активации сохраняем настройки по умолчанию.
+ * Загружает переводы плагина.
+ *
+ * Строки интерфейса написаны по-русски, поэтому русский перевод не
+ * нужен: файлы .mo подхватятся из languages/ для других языков.
+ */
+add_action(
+	'init',
+	static function () {
+		load_plugin_textdomain(
+			'kashenko-typograph',
+			false,
+			dirname( plugin_basename( KASHENKO_TYPOGRAPH_FILE ) ) . '/languages'
+		);
+	}
+);
+
+/**
+ * При активации сохраняем настройки по умолчанию и сбрасываем кэш страниц.
  *
  * Ни один тип записи не выбран: пока пользователь не отметит нужные,
- * типограф ничего не обрабатывает.
+ * типограф ничего не обрабатывает. Но кэш страниц сбросить нужно сразу:
+ * иначе после включения типографа сайт ещё сутки отдаёт старые страницы
+ * из кэша плагина кэширования, и кажется, что ничего не изменилось.
  */
 register_activation_hook(
 	__FILE__,
@@ -46,5 +65,17 @@ register_activation_hook(
 		if ( false === get_option( Typographer::OPTION, false ) ) {
 			add_option( Typographer::OPTION, Typographer::defaults() );
 		}
+
+		Typographer::purge_page_caches();
+	}
+);
+
+/**
+ * При деактивации чистим транзиенты плагина.
+ */
+register_deactivation_hook(
+	__FILE__,
+	static function () {
+		Typographer::flush();
 	}
 );

@@ -133,7 +133,7 @@ final class Filters {
 			return $html;
 		}
 
-		return Typographer::process( $html );
+		return Typographer::process_html( $html );
 	}
 
 	/**

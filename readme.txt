@@ -1,81 +1,114 @@
 === KashenkoTypograph ===
 Contributors: kashenko
-Tags: typography, typograph, russian, nbsp, acf
+Tags: typography, typograph, russian, nbsp, non-breaking space
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.3.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Автоматическая типографика русского текста на выводе: неразрывные пробелы после предлогов и союзов, тире, кавычки, многоточия.
+Automatic Russian typography on output: keeps prepositions and conjunctions from hanging at the end of a line, fixes dashes, quotes and ellipses.
 
 == Description ==
 
-Плагин убирает «висячие» предлоги и союзы в русском тексте, расставляет длинные тире, кавычки-ёлочки и многоточия. Работает на выводе, поэтому в базе и в редакторе текст остаётся чистым.
+KashenkoTypograph improves Russian text on the fly: it glues prepositions, conjunctions and particles to the next word with a non-breaking space, so lines never end with «и», «на», «для», «или». It also fixes dashes, quotation marks and ellipses.
 
-Что делает:
+**This plugin is for Russian text only.** Other languages are not supported: the rules and the dictionary are built around Russian grammar.
 
-* Предлоги, союзы и частицы по словарю — независимо от длины слова: «для&nbsp;вас», «или&nbsp;он», «через&nbsp;день», «между&nbsp;нами», «согласно&nbsp;приказу», «подходит&nbsp;ли», «в&nbsp;течение&nbsp;месяца», «в&nbsp;соответствии&nbsp;с&nbsp;приказом», «в&nbsp;том&nbsp;числе», «за&nbsp;счёт». Свои слова можно добавить в настройках.
-* Неразрывные пробелы в числах и единицах: «45&nbsp;000&nbsp;руб.», «10&nbsp;лет».
-* Неразрывные пробелы в инициалах и вокруг тире.
-* Дефис между словами → длинное тире, нормализация диапазонов чисел.
-* Кавычки-ёлочки и немецкие лапки, многоточие.
-* Спецсимволы: ©, ®, ™, ±, ×.
+Everything happens on output. Nothing is written to the database, so the editor stays clean and you can change your mind at any time.
 
-Где работает:
+What it does:
 
-* Контент записей и страниц (`the_content`).
-* Поля ACF: `wysiwyg`, `text`, `textarea` — тексты статей и блоков.
-* Заголовки (`the_title`) и анонсы (`the_excerpt`) — по желанию.
+* Non-breaking spaces after prepositions, conjunctions and particles from a dictionary, regardless of word length: «для вас», «или он», «через день», «между нами», «согласно приказу», «подходит ли», «в течение месяца», «в соответствии с приказом», «в том числе», «за счёт». You can add your own words.
+* Non-breaking spaces in numbers and units, initials, and around dashes.
+* A hyphen between words becomes an em dash; number ranges are normalised.
+* Russian quotation marks and ellipses.
+* Special characters: ©, ®, ™, ±, ×.
 
-Чего не делает:
+Where it works:
 
-* Не пишет изменения в базу. Текст в редакторе не меняется.
-* Не трогает HTML-атрибуты (`class`, `id`, `href`, `alt`) — служебные поля ACF можно перечислить в исключениях.
-* Не трогает `script`, `style`, `pre`, `code`, `title`, `textarea`, `option` и шорткоды.
+* Post and page content (`the_content`).
+* Advanced Custom Fields: `wysiwyg`, `text`, `textarea` — texts of posts and blocks.
+* Post titles (`the_title`) and excerpts (`the_excerpt`) — optional.
+* Optional whole-page mode: processes the finished HTML, so text hard-coded in theme templates is covered too (header, footer, breadcrumbs, buttons).
+
+What it never touches:
+
+* HTML attributes (`class`, `id`, `href`, `alt`, `style`) — a non-breaking space there would break layout and links.
+* `script`, `style`, `pre`, `code`, `kbd`, `samp`, `option`, `title` and shortcodes.
+* XML sitemaps, feeds, REST and AJAX responses.
 
 == Installation ==
 
-1. Загрузите папку `kashenko-typograph` в `/wp-content/plugins/`.
-2. Активируйте плагин в разделе «Плагины».
-3. Откройте «Настройки → KashenkoTypograph».
-4. Отметьте типы записей, для которых нужен типограф.
-5. При желании настройте правила и проверьте результат в блоке «Проверка».
+1. Upload the `kashenko-typograph` folder to `/wp-content/plugins/`.
+2. Activate the plugin through the «Plugins» screen.
+3. Go to «Settings → KashenkoTypograph».
+4. Select the post types you want to process.
+5. Optionally adjust the rules and try the «Test» box.
 
 == Frequently Asked Questions ==
 
-= Почему после включения ничего не изменилось? =
+= Why did nothing change after activation? =
 
-Пока не выбран ни один тип записи, плагин ничего не обрабатывает. Отметьте нужные типы в настройках.
+Nothing is processed until you select at least one post type. Open the settings and tick the ones you need.
 
-= Это ломает поиск по сайту? =
+= Does it break site search? =
 
-Нет. Плагин работает только на выводе, а в базе и в индексе поиска лежит исходный текст. Для поиска неразрывный пробел и обычный пробел неразличимы.
+No. The plugin works on output only; the database and the search index keep the original text. For search, a non-breaking space and a regular space are indistinguishable.
 
-= Работает ли с моими шорткодами? =
+= Does it work with my shortcodes? =
 
-Да. Шорткоды не изменяются: типограф обрабатывает только текст вокруг них, а содержимое блоков обрабатывается в их собственных полях.
+Yes. Shortcodes are left untouched: the plugin processes the text around them, and block contents are processed through their own fields.
 
-= Можно ли типографировать текст, зашитый в шаблоне? =
+= Can I typograph text hard-coded in a template? =
 
-Да. Два способа:
+Yes, two ways:
 
-* включить режим «Типографировать всю страницу целиком» — тогда обрабатывается готовый HTML вместе с текстом из шаблонов темы;
-* обернуть конкретную строку функцией `kt_typograph( 'текст' )` или `kashenko_typograph( 'текст' )`.
+* enable «Typograph the whole page» — the finished HTML is processed, including text from theme templates;
+* wrap a specific string in `kt_typograph( 'text' )` or `kashenko_typograph( 'text' )`.
 
-= Чем словарь отличается от правила «короткие слова»? =
+= How is the dictionary different from the «short words» rule? =
 
-Правило по длине клеит любые короткие слова подряд («врач&nbsp;пришёл»), а словарь — только предлоги, союзы и частицы, независимо от длины: «для», «или», «через», «между», «согласно». Словарь включён по умолчанию, правило по длине — выключено.
+The length-based rule glues any short word in a row («врач пришёл»), while the dictionary glues only prepositions, conjunctions and particles, regardless of length: «для», «или», «через», «между», «согласно». The dictionary is enabled by default, the length rule is disabled.
+
+= Does it support other languages? =
+
+No, and that is intentional. The dictionary and the rules describe Russian grammar. For other languages use wp-Typography.
+
+== Screenshots ==
+
+1. Settings screen: post types, areas, rules and the test box.
 
 == Changelog ==
 
+= 1.3.0 =
+* Large pages no longer run out of memory: a run of leading tabs is collapsed into a single token. A 1.7 MB price page: 420 MB and 9.6 s before, 70 MB and 1.2 s after.
+* Safety guards: processing is skipped when the PHP memory limit cannot hold the tokenizer, and the page size limit is filterable via `kashenko_typograph_max_html_size`.
+* Whole-page cache key is built from the request path and meaningful query args; tracking parameters (utm_*, fbclid, gclid, yclid, ysclid) no longer create new cache entries. Pages with meaningful query args and logged-in users are not cached, and results larger than 1 MB are not stored in wp_options.
+* Activating the plugin and saving settings clears the page cache of WP Super Cache, W3 Total Cache, WP Rocket, LiteSpeed Cache and WP Fastest Cache.
+* Uninstall removes the plugin transients.
+* Deactivation flushes the plugin transients and page caches.
+
+= 1.2.0 =
+* Settings screen is fully translatable, inline styles moved to an enqueued stylesheet.
+* Whole-page results are cached in a transient, keyed by the source HTML and settings; the cache is cleared when settings change.
+* Plugin headers, license file and English readme for the WordPress.org directory.
+
 = 1.1.0 =
-* Словарь предлогов, союзов и частиц: «для», «или», «через», «между», «согласно», «в&nbsp;течение», «в&nbsp;соответствии», «в&nbsp;том&nbsp;числе», «за&nbsp;счёт».
-* Поле «Свои слова» для дополнительных слов.
-* Режим «Типографировать всю страницу целиком» — для текста, зашитого в шаблонах темы.
-* `title`, `textarea`, `code`, `kbd`, `samp`, `option` исключены из обработки.
-* Правило «короткие слова» по умолчанию выключено: словарь точнее.
+* Dictionary of prepositions, conjunctions and particles: «для», «или», «через», «между», «согласно», «в течение», «в соответствии», «в том числе», «за счёт».
+* Custom words field for extra words.
+* «Typograph the whole page» mode for text hard-coded in theme templates.
+* `title`, `textarea`, `code`, `kbd`, `samp`, `option` excluded from processing.
+* Length-based «short words» rule is disabled by default: the dictionary is more precise.
 
 = 1.0.0 =
-* Первая версия: вывод контента, полей ACF, заголовков и анонсов; настройка типов записей; предпросмотр.
+* First version: content output, ACF fields, titles and excerpts; post type selection; live preview.
+
+== Upgrade Notice ==
+
+= 1.3.0 =
+Memory and cache fixes: large pages no longer exhaust the PHP memory limit, and tracking URLs no longer bloat wp_options. Recomposed page caches are cleared on activation and on saving settings.
+
+= 1.2.0 =
+Ready for the WordPress.org directory: translatable settings, page cache, license and English readme.

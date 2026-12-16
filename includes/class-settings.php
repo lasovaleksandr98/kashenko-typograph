@@ -20,12 +20,42 @@ final class Settings {
 	public const PAGE = 'kashenko-typograph';
 
 	/**
+	 * Параметр формы проверки.
+	 */
+	private const PREVIEW_NONCE = 'kt_preview';
+
+	/**
 	 * Вешает хуки админки.
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
+
 		add_filter( 'plugin_action_links_' . plugin_basename( KASHENKO_TYPOGRAPH_FILE ), array( __CLASS__, 'action_links' ) );
+	}
+
+	/**
+	 * Стили страницы настроек.
+	 *
+	 * @param string $hook Текущая страница админки.
+	 */
+	public static function enqueue( $hook ) {
+		if ( 'settings_page_' . self::PAGE !== $hook ) {
+			return;
+		}
+
+		wp_register_style( 'kashenko-typograph', false, array(), KASHENKO_TYPOGRAPH_VERSION );
+		wp_enqueue_style( 'kashenko-typograph' );
+
+		wp_add_inline_style(
+			'kashenko-typograph',
+			'.kt-field{margin-bottom:6px;display:block}' .
+			'.kt-field label{display:block}' .
+			'.kt-short-word{width:70px}' .
+			'.kt-own-words{display:block;margin:10px 0 4px}' .
+			'.kt-result{margin-top:8px}'
+		);
 	}
 
 	/**
@@ -65,7 +95,10 @@ final class Settings {
 	public static function action_links( $links ) {
 		$url = admin_url( 'options-general.php?page=' . self::PAGE );
 
-		array_unshift( $links, '<a href="' . esc_url( $url ) . '">Настройки</a>' );
+		array_unshift(
+			$links,
+			'<a href="' . esc_url( $url ) . '">' . esc_html__( 'Настройки', 'kashenko-typograph' ) . '</a>'
+		);
 
 		return $links;
 	}
@@ -114,7 +147,19 @@ final class Settings {
 			$out['areas'][ $area ] = empty( $input['areas'][ $area ] ) ? 0 : 1;
 		}
 
-		foreach ( array( 'quotes', 'dash', 'ellipsis', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special', 'preposition', 'full_page' ) as $flag ) {
+		$flags = array(
+			'quotes',
+			'dash',
+			'ellipsis',
+			'nbsp_number',
+			'nbsp_initial',
+			'nbsp_mdash',
+			'special',
+			'preposition',
+			'full_page',
+		);
+
+		foreach ( $flags as $flag ) {
 			$out[ $flag ] = empty( $input[ $flag ] ) ? 0 : 1;
 		}
 
@@ -145,202 +190,211 @@ final class Settings {
 
 		$options = Typographer::options();
 		$preview = self::handle_preview();
-
-		$url = admin_url( 'options-general.php?page=' . self::PAGE );
+		$name    = Typographer::OPTION;
+		$url     = admin_url( 'options-general.php?page=' . self::PAGE );
 		?>
 		<div class="wrap">
 			<h1>KashenkoTypograph</h1>
 
 			<p>
-				Автоматическая типографика русского текста на выводе: неразрывные пробелы
-				после предлогов и&nbsp;союзов («и&nbsp;узнайте», «подходит&nbsp;ли»,
-				«с&nbsp;Wavelight»), длинные тире, кавычки-ёлочки, многоточия.
-				В&nbsp;базу текст не&nbsp;пишется — редактор остаётся чистым.
+				<?php
+				esc_html_e(
+					'Автоматическая типографика русского текста на выводе: неразрывные пробелы после предлогов и союзов, длинные тире, кавычки-ёлочки, многоточия. В базу текст не пишется — редактор остаётся чистым.',
+					'kashenko-typograph'
+				);
+				?>
 			</p>
 
 			<?php if ( empty( $options['enabled'] ) ) : ?>
 				<div class="notice notice-warning inline">
-					<p>Типограф выключен. Включите его и выберите типы записей ниже.</p>
+					<p><?php esc_html_e( 'Типограф выключен. Включите его и выберите типы записей ниже.', 'kashenko-typograph' ); ?></p>
 				</div>
 			<?php elseif ( empty( $options['post_types'] ) ) : ?>
 				<div class="notice notice-warning inline">
-					<p>Типограф включён, но не выбран ни один тип записи — сейчас он ничего не обрабатывает.</p>
+					<p><?php esc_html_e( 'Типограф включён, но не выбран ни один тип записи — сейчас он ничего не обрабатывает.', 'kashenko-typograph' ); ?></p>
 				</div>
 			<?php endif; ?>
 
 			<form method="post" action="options.php">
 				<?php settings_fields( 'kashenko_typograph' ); ?>
 
-				<h2>Включение</h2>
+				<h2><?php esc_html_e( 'Включение', 'kashenko-typograph' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Типограф</th>
+						<th scope="row"><?php esc_html_e( 'Типограф', 'kashenko-typograph' ); ?></th>
 						<td>
-							<label>
-								<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[enabled]" value="1" <?php checked( ! empty( $options['enabled'] ) ); ?>>
-								Включить типограф
-							</label>
+							<span class="kt-field">
+								<label>
+									<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[enabled]" value="1" <?php checked( ! empty( $options['enabled'] ) ); ?>>
+									<?php esc_html_e( 'Включить типограф', 'kashenko-typograph' ); ?>
+								</label>
+							</span>
 						</td>
 					</tr>
 				</table>
 
-				<h2>Типы записей</h2>
-				<p class="description">Типограф работает только для отмеченных типов. Пока ничего не отмечено — текст не обрабатывается.</p>
+				<h2><?php esc_html_e( 'Типы записей', 'kashenko-typograph' ); ?></h2>
+				<p class="description">
+					<?php esc_html_e( 'Типограф работает только для отмеченных типов. Пока ничего не отмечено — текст не обрабатывается.', 'kashenko-typograph' ); ?>
+				</p>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Обрабатывать</th>
+						<th scope="row"><?php esc_html_e( 'Обрабатывать', 'kashenko-typograph' ); ?></th>
 						<td>
 							<fieldset>
 								<?php foreach ( self::post_types() as $post_type ) : ?>
-									<label style="display:block;margin-bottom:6px;">
-										<input type="checkbox"
-											name="<?php echo esc_attr( Typographer::OPTION ); ?>[post_types][]"
-											value="<?php echo esc_attr( $post_type->name ); ?>"
-											<?php checked( in_array( $post_type->name, (array) $options['post_types'], true ) ); ?>>
-										<?php echo esc_html( $post_type->labels->name ); ?>
-										<code><?php echo esc_html( $post_type->name ); ?></code>
-									</label>
+									<span class="kt-field">
+										<label>
+											<input type="checkbox"
+												name="<?php echo esc_attr( $name ); ?>[post_types][]"
+												value="<?php echo esc_attr( $post_type->name ); ?>"
+												<?php checked( in_array( $post_type->name, (array) $options['post_types'], true ) ); ?>>
+											<?php echo esc_html( $post_type->labels->name ); ?>
+											<code><?php echo esc_html( $post_type->name ); ?></code>
+										</label>
+									</span>
 								<?php endforeach; ?>
 							</fieldset>
 						</td>
 					</tr>
 				</table>
 
-				<h2>Что обрабатывать</h2>
+				<h2><?php esc_html_e( 'Что обрабатывать', 'kashenko-typograph' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Режим</th>
+						<th scope="row"><?php esc_html_e( 'Режим', 'kashenko-typograph' ); ?></th>
 						<td>
-							<label style="display:block;margin-bottom:6px;">
-								<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[full_page]" value="1" <?php checked( ! empty( $options['full_page'] ) ); ?>>
-								Типографировать всю страницу целиком
-							</label>
+							<span class="kt-field">
+								<label>
+									<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[full_page]" value="1" <?php checked( ! empty( $options['full_page'] ) ); ?>>
+									<?php esc_html_e( 'Типографировать всю страницу целиком', 'kashenko-typograph' ); ?>
+								</label>
+							</span>
 							<p class="description">
-								Нужно для текста, зашитого прямо в шаблонах темы, — он обрабатывается вместе
-								с готовым HTML. Когда режим включён, галочки «Области» ниже не используются.
-								Страницы кэшируются, поэтому обработка выполняется один раз при генерации кэша.
+								<?php
+								esc_html_e(
+									'Нужно для текста, зашитого прямо в шаблонах темы, — он обрабатывается вместе с готовым HTML. Когда режим включён, галочки «Области» ниже не используются. Страницы кэшируются, поэтому обработка выполняется один раз при генерации кэша.',
+									'kashenko-typograph'
+								);
+								?>
 							</p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row">Области</th>
+						<th scope="row"><?php esc_html_e( 'Области', 'kashenko-typograph' ); ?></th>
 						<td>
 							<fieldset>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[areas][content]" value="1" <?php checked( ! empty( $options['areas']['content'] ) ); ?>>
-									Контент записей и страниц (<code>the_content</code>)
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[areas][acf_wysiwyg]" value="1" <?php checked( ! empty( $options['areas']['acf_wysiwyg'] ) ); ?>>
-									Поля ACF: визуальный редактор (<code>wysiwyg</code>) — тексты статей и блоков
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[areas][acf_text]" value="1" <?php checked( ! empty( $options['areas']['acf_text'] ) ); ?>>
-									Поля ACF: строка и текстовая область (<code>text</code>, <code>textarea</code>)
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[areas][title]" value="1" <?php checked( ! empty( $options['areas']['title'] ) ); ?>>
-									Заголовки записей (<code>the_title</code>)
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[areas][excerpt]" value="1" <?php checked( ! empty( $options['areas']['excerpt'] ) ); ?>>
-									Анонсы (<code>the_excerpt</code>)
-								</label>
+								<?php
+								$areas = array(
+									'content'     => __( 'Контент записей и страниц', 'kashenko-typograph' ) . ' (<code>the_content</code>)',
+									'acf_wysiwyg' => __( 'Поля ACF: визуальный редактор', 'kashenko-typograph' ) . ' (<code>wysiwyg</code>)',
+									'acf_text'    => __( 'Поля ACF: строка и текстовая область', 'kashenko-typograph' ) . ' (<code>text</code>, <code>textarea</code>)',
+									'title'       => __( 'Заголовки записей', 'kashenko-typograph' ) . ' (<code>the_title</code>)',
+									'excerpt'     => __( 'Анонсы', 'kashenko-typograph' ) . ' (<code>the_excerpt</code>)',
+								);
+
+								foreach ( $areas as $area => $label ) :
+									?>
+									<span class="kt-field">
+										<label>
+											<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[areas][<?php echo esc_attr( $area ); ?>]" value="1" <?php checked( ! empty( $options['areas'][ $area ] ) ); ?>>
+											<?php echo wp_kses_post( $label ); ?>
+										</label>
+									</span>
+								<?php endforeach; ?>
 							</fieldset>
 						</td>
 					</tr>
 				</table>
 
-				<h2>Правила типографики</h2>
+				<h2><?php esc_html_e( 'Правила типографики', 'kashenko-typograph' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Предлоги и союзы</th>
+						<th scope="row"><?php esc_html_e( 'Предлоги и союзы', 'kashenko-typograph' ); ?></th>
 						<td>
-							<label style="display:block;margin-bottom:8px;">
-								<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[preposition]" value="1" <?php checked( ! empty( $options['preposition'] ) ); ?>>
-								Клеить предлоги и&nbsp;союзы к&nbsp;следующему слову, частицы — к&nbsp;предыдущему
-							</label>
+							<span class="kt-field">
+								<label>
+									<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[preposition]" value="1" <?php checked( ! empty( $options['preposition'] ) ); ?>>
+									<?php esc_html_e( 'Клеить предлоги и союзы к следующему слову, частицы — к предыдущему', 'kashenko-typograph' ); ?>
+								</label>
+							</span>
 							<p class="description">
-								Работает по словарю, а не по длине: «для&nbsp;вас», «или&nbsp;он»,
-								«через&nbsp;день», «между&nbsp;нами», «согласно&nbsp;приказу»,
-								«в&nbsp;течение&nbsp;месяца», «подходит&nbsp;ли». Так же обрабатываются
-								«в&nbsp;соответствии», «в&nbsp;том&nbsp;числе», «за&nbsp;счёт».
+								<?php
+								esc_html_e(
+									'Работает по словарю, а не по длине: «для вас», «или он», «через день», «между нами», «согласно приказу», «в течение месяца», «подходит ли». Так же обрабатываются «в соответствии», «в том числе», «за счёт».',
+									'kashenko-typograph'
+								);
+								?>
 							</p>
-							<label style="display:block;margin:10px 0 4px;">Свои слова</label>
-							<textarea name="<?php echo esc_attr( Typographer::OPTION ); ?>[preposition_extra]" rows="3" class="large-text code" placeholder="например, также, поэтому, которые"><?php echo esc_textarea( (string) $options['preposition_extra'] ); ?></textarea>
+							<label class="kt-own-words" for="kt-own-words"><?php esc_html_e( 'Свои слова', 'kashenko-typograph' ); ?></label>
+							<textarea id="kt-own-words" name="<?php echo esc_attr( $name ); ?>[preposition_extra]" rows="3" class="large-text code" placeholder="<?php esc_attr_e( 'например, также, поэтому, которые', 'kashenko-typograph' ); ?>"><?php echo esc_textarea( (string) $options['preposition_extra'] ); ?></textarea>
 							<p class="description">
-								Дополнительные слова, после которых нужен неразрывный пробел: через запятую
-								или по одному в строке.
+								<?php esc_html_e( 'Дополнительные слова, после которых нужен неразрывный пробел: через запятую или по одному в строке.', 'kashenko-typograph' ); ?>
 							</p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row">Короткие слова</th>
+						<th scope="row"><?php esc_html_e( 'Короткие слова', 'kashenko-typograph' ); ?></th>
 						<td>
 							<label>
-								Короткие слова до
-								<input type="number" min="0" max="5" step="1" style="width:70px"
-									name="<?php echo esc_attr( Typographer::OPTION ); ?>[short_word]"
+								<?php esc_html_e( 'Короткие слова до', 'kashenko-typograph' ); ?>
+								<input type="number" min="0" max="5" step="1" class="kt-short-word"
+									name="<?php echo esc_attr( $name ); ?>[short_word]"
 									value="<?php echo esc_attr( (int) $options['short_word'] ); ?>">
-								символов
+								<?php esc_html_e( 'символов', 'kashenko-typograph' ); ?>
 							</label>
 							<p class="description">
-								Дополнительное правило по длине: клеит любые слова короче N символов.
-								<code>0</code> — выключено, и это рекомендуемый режим: словарь выше точнее.
-								Ставьте <code>2–3</code>, только если нужен «запас» для незнакомых слов.
+								<?php
+								esc_html_e(
+									'Дополнительное правило по длине: клеит любые слова короче N символов. 0 — выключено, и это рекомендуемый режим: словарь выше точнее. Ставьте 2–3, только если нужен запас для незнакомых слов.',
+									'kashenko-typograph'
+								);
+								?>
 							</p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row">Дополнительно</th>
+						<th scope="row"><?php esc_html_e( 'Дополнительно', 'kashenko-typograph' ); ?></th>
 						<td>
 							<fieldset>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[nbsp_number]" value="1" <?php checked( ! empty( $options['nbsp_number'] ) ); ?>>
-									Числа и единицы: «45&nbsp;000&nbsp;руб.», «10&nbsp;лет»
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[nbsp_initial]" value="1" <?php checked( ! empty( $options['nbsp_initial'] ) ); ?>>
-									Инициалы: «И.&nbsp;И.&nbsp;Иванов»
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[nbsp_mdash]" value="1" <?php checked( ! empty( $options['nbsp_mdash'] ) ); ?>>
-									Пробелы вокруг тире
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[quotes]" value="1" <?php checked( ! empty( $options['quotes'] ) ); ?>>
-									Кавычки-ёлочки «…» и „…“
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[dash]" value="1" <?php checked( ! empty( $options['dash'] ) ); ?>>
-									Тире и дефисы: «-» между словами → «—»
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[ellipsis]" value="1" <?php checked( ! empty( $options['ellipsis'] ) ); ?>>
-									Многоточие: «...» → «…»
-								</label>
-								<label style="display:block;margin-bottom:6px;">
-									<input type="checkbox" name="<?php echo esc_attr( Typographer::OPTION ); ?>[special]" value="1" <?php checked( ! empty( $options['special'] ) ); ?>>
-									Спецсимволы: ©, ®, ™, ±, ×
-								</label>
+								<?php
+								$extra = array(
+									'nbsp_number'  => __( 'Числа и единицы: «45 000 руб.», «10 лет»', 'kashenko-typograph' ),
+									'nbsp_initial' => __( 'Инициалы: «И. И. Иванов»', 'kashenko-typograph' ),
+									'nbsp_mdash'   => __( 'Пробелы вокруг тире', 'kashenko-typograph' ),
+									'quotes'       => __( 'Кавычки-ёлочки «…» и „…“', 'kashenko-typograph' ),
+									'dash'         => __( 'Тире и дефисы: «-» между словами → «—»', 'kashenko-typograph' ),
+									'ellipsis'     => __( 'Многоточие: «...» → «…»', 'kashenko-typograph' ),
+									'special'      => __( 'Спецсимволы: ©, ®, ™, ±, ×', 'kashenko-typograph' ),
+								);
+
+								foreach ( $extra as $flag => $label ) :
+									?>
+									<span class="kt-field">
+										<label>
+											<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[<?php echo esc_attr( $flag ); ?>]" value="1" <?php checked( ! empty( $options[ $flag ] ) ); ?>>
+											<?php echo esc_html( $label ); ?>
+										</label>
+									</span>
+								<?php endforeach; ?>
 							</fieldset>
 						</td>
 					</tr>
 				</table>
 
-				<h2>Исключения для полей ACF</h2>
+				<h2><?php esc_html_e( 'Исключения для полей ACF', 'kashenko-typograph' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row">Не обрабатывать поля</th>
+						<th scope="row"><?php esc_html_e( 'Не обрабатывать поля', 'kashenko-typograph' ); ?></th>
 						<td>
-							<textarea name="<?php echo esc_attr( Typographer::OPTION ); ?>[exclude_fields]" rows="4" class="large-text code"><?php echo esc_textarea( (string) $options['exclude_fields'] ); ?></textarea>
+							<textarea name="<?php echo esc_attr( $name ); ?>[exclude_fields]" rows="4" class="large-text code"><?php echo esc_textarea( (string) $options['exclude_fields'] ); ?></textarea>
 							<p class="description">
-								Имена полей ACF через запятую. Нужны для служебных полей, которые выводятся
-								внутрь <code>class</code>, <code>id</code>, <code>href</code> или CSS:
-								неразрывный пробел там ломает вёрстку и ссылки.
-								Поддерживаются шаблоны со звёздочкой: <code>*_link</code> — любое поле,
-								оканчивающееся на <code>_link</code>.
-								Значения, похожие на URL, CSS или JSON, пропускаются автоматически.
+								<?php
+								esc_html_e(
+									'Имена полей ACF через запятую. Нужны для служебных полей, которые выводятся внутрь class, id, href или CSS: неразрывный пробел там ломает вёрстку и ссылки. Поддерживаются шаблоны со звёздочкой: *_link — любое поле, оканчивающееся на _link. Значения, похожие на URL, CSS или JSON, пропускаются автоматически.',
+									'kashenko-typograph'
+								);
+								?>
 							</p>
 						</td>
 					</tr>
@@ -351,21 +405,33 @@ final class Settings {
 
 			<hr>
 
-			<h2>Проверка</h2>
-			<p class="description">Вставьте текст и посмотрите результат. На настройки не влияет и ничего не сохраняет.</p>
+			<h2><?php esc_html_e( 'Проверка', 'kashenko-typograph' ); ?></h2>
+			<p class="description">
+				<?php esc_html_e( 'Вставьте текст и посмотрите результат. На настройки не влияет и ничего не сохраняет.', 'kashenko-typograph' ); ?>
+			</p>
 
 			<form method="post" action="<?php echo esc_url( $url ); ?>">
-				<?php wp_nonce_field( 'kt_preview' ); ?>
-				<textarea name="kt_preview_text" rows="4" class="large-text" placeholder="Пройдите высокоточную диагностику и узнайте подходит ли вам коррекция с Wavelight Плюс"><?php echo isset( $_POST['kt_preview_text'] ) ? esc_textarea( wp_unslash( $_POST['kt_preview_text'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing ?></textarea>
+				<?php wp_nonce_field( self::PREVIEW_NONCE ); ?>
+				<textarea name="kt_preview_text" rows="4" class="large-text" placeholder="<?php esc_attr_e( 'Пройдите высокоточную диагностику и узнайте подходит ли вам коррекция с Wavelight Плюс', 'kashenko-typograph' ); ?>"><?php echo isset( $_POST['kt_preview_text'] ) ? esc_textarea( wp_unslash( $_POST['kt_preview_text'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing ?></textarea>
 				<p>
-					<button type="submit" name="kt_preview" value="1" class="button button-secondary">Проверить</button>
+					<button type="submit" name="kt_preview" value="1" class="button button-secondary">
+						<?php esc_html_e( 'Проверить', 'kashenko-typograph' ); ?>
+					</button>
 				</p>
 			</form>
 
 			<?php if ( null !== $preview ) : ?>
-				<h3>Результат</h3>
-				<textarea rows="5" class="large-text code" readonly><?php echo esc_textarea( $preview ); ?></textarea>
-				<p class="description">Неразрывные пробелы показаны как <code>&amp;nbsp;</code>, чтобы их было видно.</p>
+				<h3><?php esc_html_e( 'Результат', 'kashenko-typograph' ); ?></h3>
+				<textarea rows="5" class="large-text code kt-result" readonly><?php echo esc_textarea( $preview ); ?></textarea>
+				<p class="description">
+					<?php
+					printf(
+						/* translators: %s: HTML-сущность &nbsp; */
+						esc_html__( 'Неразрывные пробелы показаны как %s, чтобы их было видно.', 'kashenko-typograph' ),
+						'<code>&amp;nbsp;</code>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					);
+					?>
+				</p>
 			<?php endif; ?>
 		</div>
 		<?php
@@ -381,7 +447,7 @@ final class Settings {
 			return null;
 		}
 
-		check_admin_referer( 'kt_preview' );
+		check_admin_referer( self::PREVIEW_NONCE );
 
 		$text = isset( $_POST['kt_preview_text'] ) ? (string) wp_unslash( $_POST['kt_preview_text'] ) : '';
 
@@ -389,8 +455,6 @@ final class Settings {
 			return null;
 		}
 
-		$result = Typographer::preview( $text );
-
-		return str_replace( "\u{00A0}", '&nbsp;', $result );
+		return str_replace( "\u{00A0}", '&nbsp;', Typographer::preview( $text ) );
 	}
 }

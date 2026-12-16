@@ -143,6 +143,69 @@ final class Typographer {
 		self::$options = null;
 		self::$engine  = null;
 		self::$cache   = array();
+
+		/*
+		 * Сбрасываем кэш готовых страниц: настройки изменились,
+		 * старые результаты больше не подходят.
+		 */
+		self::clear_transients();
+
+		/*
+		 * И кэш страниц плагинов кэширования: они хранят уже
+		 * готовый HTML, и без сброса новые настройки не увидят,
+		 * пока страница не протухнет.
+		 */
+		self::purge_page_caches();
+	}
+
+	/**
+	 * Удаляет транзиенты плагина.
+	 */
+	private static function clear_transients() {
+		global $wpdb;
+
+		if ( isset( $wpdb ) ) {
+			$wpdb->query(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_kt_html_%' OR option_name LIKE '_transient_timeout_kt_html_%'"
+			);
+		}
+	}
+
+	/**
+	 * Сбрасывает кэш страниц у известных плагинов кэширования.
+	 *
+	 * Нужно при активации и смене настроек: плагины кэширования отдают
+	 * уже готовый HTML, и без сброса типограф не виден на сайте, пока
+	 * кэш не протухнет (у WP Super Cache это сутки).
+	 */
+	public static function purge_page_caches() {
+		/* WP Super Cache */
+		if ( function_exists( 'wp_cache_clear_cache' ) ) {
+			wp_cache_clear_cache();
+		}
+
+		/* W3 Total Cache */
+		do_action( 'w3tc_flush_all' );
+
+		/* WP Rocket */
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain();
+		}
+
+		/* LiteSpeed Cache */
+		do_action( 'litespeed_purge_all' );
+
+		/* WP Fastest Cache */
+		if ( function_exists( 'wpfc_clear_all_cache' ) ) {
+			wpfc_clear_all_cache( true );
+		}
+
+		/* Объектный кэш WordPress */
+		if ( function_exists( 'wp_cache_flush' ) ) {
+			wp_cache_flush();
+		}
+
+		do_action( 'kashenko_typograph_flush_caches' );
 	}
 
 	/**
@@ -241,6 +304,203 @@ final class Typographer {
 		} catch ( \Throwable $e ) {
 			return '';
 		}
+	}
+
+	/**
+	 * Типографирует готовый HTML целой страницы.
+	 *
+	 * Результат кладётся в транзиент по ключу, который строится из адреса
+	 * страницы, а не из md5 HTML: раньше любая метка (?utm_source=...)
+	 * меняла HTML, и для одного и того же прайса появлялись новые записи
+	 * по 1,7 МБ — за полчаса на Инздраве накопилось 68 МБ в wp_options.
+	 * Теперь ключ — путь + «смысловые» GET-параметры + хэш настроек;
+	 * трекинговые параметры (utm_*, fbclid, gclid, yclid...) отбрасываются.
+	 *
+	 * Если в адресе остались «смысловые» параметры (поиск, фильтры) —
+	 * страница обрабатывается, но не кэшируется: иначе поиск с тысячами
+	 * запросов снова раздул бы базу.
+	 *
+	 * Для вошедших пользователей (там админ-бар и персональные данные)
+	 * кэш тоже не используется.
+	 *
+	 * Перед обработкой проверяется запас памяти: типограф строит
+	 * токены на весь HTML, и на очень больших страницах при
+	 * memory_limit 128 МБ он раньше ронял страницу 500-й ошибкой.
+	 * Если памяти не хватает, страница отдаётся без типографики.
+	 *
+	 * @param string $html Исходный HTML.
+	 * @return string
+	 */
+	public static function process_html( $html ) {
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $html;
+		}
+
+		$options = self::options();
+
+		if ( empty( $options['enabled'] ) ) {
+			return $html;
+		}
+
+		/*
+		 * Защита от падения по памяти.
+		 *
+		 * Замер на прайсе Инздрава (1,7 МБ HTML): пик 70 МБ на
+		 * 1,7 МБ — примерно 40 байт памяти на 1 байт HTML. Берём
+		 * запас с коэффициентом 2,5 — 100 байт на байт HTML.
+		 * Если после обработки не хватит памяти — не обрабатываем:
+		 * страница останется нетипографированной, но не упадёт.
+		 */
+		$limit = self::memory_limit_bytes();
+
+		if ( $limit > 0 ) {
+			$needed = strlen( $html ) * 100;
+
+			if ( memory_get_usage( true ) + $needed > $limit ) {
+				return $html;
+			}
+		}
+
+		/*
+		 * Жёсткий предел размера страницы — на случай, если замеров
+		 * памяти мало (например, ограничение не задано). Фильтруется,
+		 * чтобы владелец сайта мог поднять или опустить порог.
+		 */
+		$max_size = (int) apply_filters( 'kashenko_typograph_max_html_size', 4000000 );
+
+		if ( $max_size > 0 && strlen( $html ) > $max_size ) {
+			return $html;
+		}
+
+		$key = self::cache_key();
+
+		if ( '' !== $key ) {
+			$cached = get_transient( $key );
+
+			if ( is_string( $cached ) && '' !== $cached ) {
+				return $cached;
+			}
+		}
+
+		try {
+			$result = self::engine()->format( $html );
+		} catch ( \Throwable $e ) {
+			return $html;
+		}
+
+		/*
+		 * Крупные результаты не кладём в wp_options: строка на мегабайт
+		 * в таблице опций — лишняя нагрузка на базу. Такие страницы
+		 * и так кэшируются плагинами кэширования, а повторная обработка
+		 * теперь стоит ~1,2 с вместо 9,6 с.
+		 */
+		if ( '' !== $key && strlen( $result ) <= 1048576 ) {
+			set_transient( $key, $result, DAY_IN_SECONDS );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Ключ кэша готовой страницы.
+	 *
+	 * @return string Пустая строка — кэширование не используется.
+	 */
+	private static function cache_key() {
+		if ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
+			return '';
+		}
+
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+
+		if ( '' === $uri ) {
+			return '';
+		}
+
+		$parts = wp_parse_url( $uri );
+		$path  = isset( $parts['path'] ) ? (string) $parts['path'] : '/';
+		$query = isset( $parts['query'] ) ? (string) $parts['query'] : '';
+
+		if ( '' !== $query ) {
+			$args = array();
+
+			parse_str( $query, $args );
+
+			$tracking = array(
+				'fbclid',
+				'gclid',
+				'yclid',
+				'ysclid',
+				'_openstat',
+				'ref',
+				'roistat',
+				'openstat',
+				'utm_source',
+				'utm_medium',
+				'utm_campaign',
+				'utm_term',
+				'utm_content',
+				'utm_id',
+			);
+
+			foreach ( array_keys( $args ) as $name ) {
+				if ( 0 === strpos( (string) $name, 'utm_' ) || in_array( (string) $name, $tracking, true ) ) {
+					unset( $args[ $name ] );
+				}
+			}
+
+			if ( ! empty( $args ) ) {
+				/* Смысловые параметры — обрабатываем, но не кэшируем. */
+				return '';
+			}
+		}
+
+		return 'kt_html_' . md5( $path . '|' . self::settings_hash() );
+	}
+
+	/**
+	 * Лимит памяти PHP в байтах.
+	 *
+	 * @return int -1, если лимита нет.
+	 */
+	private static function memory_limit_bytes() {
+		$value = trim( (string) ini_get( 'memory_limit' ) );
+
+		if ( '' === $value || '-1' === $value ) {
+			return -1;
+		}
+
+		$unit  = strtolower( substr( $value, -1 ) );
+		$bytes = (int) $value;
+
+		switch ( $unit ) {
+			case 'g':
+				$bytes *= 1024;
+				// fall through
+			case 'm':
+				$bytes *= 1024;
+				// fall through
+			case 'k':
+				$bytes *= 1024;
+		}
+
+		return $bytes > 0 ? $bytes : -1;
+	}
+
+	/**
+	 * Хэш настроек: меняется — меняется и кэш.
+	 *
+	 * @return string
+	 */
+	private static function settings_hash() {
+		$options = self::options();
+		$subset  = array();
+
+		foreach ( array( 'quotes', 'dash', 'ellipsis', 'short_word', 'preposition', 'preposition_extra', 'nbsp_number', 'nbsp_initial', 'nbsp_mdash', 'special' ) as $key ) {
+			$subset[ $key ] = $options[ $key ] ?? null;
+		}
+
+		return substr( md5( (string) wp_json_encode( $subset ) ), 0, 8 );
 	}
 
 	/**

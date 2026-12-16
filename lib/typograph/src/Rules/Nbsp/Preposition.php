@@ -117,6 +117,13 @@ final class Preposition extends BaseRule
     private static ?array $lookup = null;
 
     /**
+     * Подпись набора своих слов, для которого построен словарь.
+     *
+     * @var string|null
+     */
+    private static ?string $lookup_key = null;
+
+    /**
      * Расстановка неразрывных пробелов по словарю.
      *
      * @param int   $index   Индекс токена.
@@ -297,7 +304,14 @@ final class Preposition extends BaseRule
      */
     private static function lookup(array $extra): array
     {
-        if (null !== self::$lookup) {
+        // Ключ кэша зависит от набора своих слов: разные настройки —
+        // разные словари, иначе второй вызов получил бы чужой словарь.
+        $extra = array_values(array_filter(array_map('strval', $extra), static fn ($word) => '' !== trim($word)));
+        sort($extra);
+
+        $signature = md5(implode('|', $extra));
+
+        if (null !== self::$lookup && self::$lookup_key === $signature) {
             return self::$lookup;
         }
 
@@ -316,6 +330,7 @@ final class Preposition extends BaseRule
             'after'  => $after,
             'before' => $before,
         ];
+        self::$lookup_key = $signature;
 
         return self::$lookup;
     }
