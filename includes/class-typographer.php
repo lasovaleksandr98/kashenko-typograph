@@ -723,6 +723,15 @@ final class Typographer {
 			return '';
 		}
 
+		/*
+		 * Если на сайте уже работает плагин кэширования страниц, свой кэш
+		 * не нужен: он дублирует те же мегабайты HTML в wp_options и может
+		 * отдавать устаревший HTML. Страницы и так кэшируются снаружи.
+		 */
+		if ( self::page_cache_active() ) {
+			return '';
+		}
+
 		$uri = isset( $_SERVER['REQUEST_URI'] )
 			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
 			: '';
@@ -770,6 +779,40 @@ final class Typographer {
 		}
 
 		return 'kt_html_' . md5( $path . '|' . self::settings_hash() );
+	}
+
+	/**
+	 * Активен ли внешний плагин кэширования страниц.
+	 *
+	 * @return bool
+	 */
+	private static function page_cache_active() {
+		/* WP Super Cache. */
+		if ( function_exists( 'wp_cache_clear_cache' ) || defined( 'WPSC_VERSION' ) ) {
+			return true;
+		}
+
+		/* W3 Total Cache. */
+		if ( defined( 'W3TC' ) || function_exists( 'w3tc_flush_all' ) ) {
+			return true;
+		}
+
+		/* WP Rocket. */
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			return true;
+		}
+
+		/* LiteSpeed Cache. */
+		if ( defined( 'LSCWP_V' ) ) {
+			return true;
+		}
+
+		/* WP Fastest Cache. */
+		if ( function_exists( 'wpfc_clear_all_cache' ) ) {
+			return true;
+		}
+
+		return false;
 	}
 
 	/**
