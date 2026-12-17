@@ -286,6 +286,13 @@ assert_same( 'шаблоны исключений сохранены', $clean2['
 assert_same( 'селекторы исключений сохранены', $clean2['exclude_selectors'], ".no-typograph\n.price-table" );
 assert_same( 'тип без галочек выключен', Settings::sanitize( array( 'per_type' => array() ) )['post_types'], array() );
 
+echo "\nСброс кэша типографа\n";
+$kt_test_options[ Typographer::CACHE_KEYS_OPTION ] = array( 'kt_html_a', 'kt_html_b' );
+$kt_test_options['_transient_kt_html_a']         = 'x';
+Typographer::clear_cache();
+assert_same( 'список ключей удалён', get_option( Typographer::CACHE_KEYS_OPTION, 'нет' ), 'нет' );
+assert_same( 'транзиент удалён', get_option( '_transient_kt_html_a', 'нет' ), 'нет' );
+
 echo "\nЗначения по умолчанию\n";
 $defaults = Typographer::defaults();
 assert_same( 'enabled = 1', $defaults['enabled'], 1 );

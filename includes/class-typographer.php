@@ -242,6 +242,16 @@ final class Typographer {
 	}
 
 	/**
+	 * Сбрасывает только кэш готовых страниц (транзиенты типографа).
+	 *
+	 * Нужен при правках контента: страницы должны перегенерироваться,
+	 * а кэш плагинов кэширования (WP Super Cache и т.п.) чистят сами.
+	 */
+	public static function clear_cache() {
+		self::clear_transients();
+	}
+
+	/**
 	 * Удаляет транзиенты плагина.
 	 */
 	private static function clear_transients() {

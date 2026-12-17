@@ -69,3 +69,40 @@ register_deactivation_hook(
 		Typographer::flush();
 	}
 );
+
+/**
+ * Сбрасываем кэш готовых страниц при изменении контента, меню и терминов.
+ *
+ * Кэш «всей страницы» — транзиент с готовым HTML на сутки. Без этих хуков
+ * после правки записи плагин мог ещё до суток отдавать старый HTML (в том
+ * числе со старыми nonce), даже когда кэш страниц уже сброшен.
+ * Кэш самих плагинов кэширования тут не трогаем — они чистятся сами.
+ */
+add_action(
+	'save_post',
+	static function ( $post_id ) {
+		if (
+			wp_is_post_revision( $post_id ) ||
+			wp_is_post_autosave( $post_id ) ||
+			( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
+		) {
+			return;
+		}
+
+		Typographer::clear_cache();
+	}
+);
+
+add_action( 'deleted_post', static function () { Typographer::clear_cache(); } );
+add_action( 'created_term', static function () { Typographer::clear_cache(); } );
+add_action( 'edited_term', static function () { Typographer::clear_cache(); } );
+add_action( 'delete_term', static function () { Typographer::clear_cache(); } );
+add_action( 'wp_update_nav_menu', static function () { Typographer::clear_cache(); } );
+add_action( 'acf/save_post', static function () { Typographer::clear_cache(); } );
+
+/*
+ * Смена темы или обновление плагинов меняют весь HTML — сбрасываем
+ * и транзиенты типографа, и кэш страниц.
+ */
+add_action( 'switch_theme', static function () { Typographer::flush(); } );
+add_action( 'upgrader_process_complete', static function () { Typographer::flush(); } );
